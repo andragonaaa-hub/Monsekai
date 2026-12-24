@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">Monsedex</string>
+    <string name="title_activity_main">Monsedex</string>
+    <string name="package_name">com.monsekai.monsedex</string>
+    <string name="custom_url_scheme">com.monsekai.monsedex</string>
+</resources>

@@ -1,0 +1,119 @@
+<!doctype html>
+<html lang="id">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no" />
+  <meta name="theme-color" content="#0d111b" />
+  <title>Monsedex — Katalog Monsekai</title>
+  <link rel="stylesheet" href="src/style.css" />
+</head>
+<body>
+  <div id="app">
+    <header class="topbar">
+      <div class="brand">
+        <span class="brand-mark">◈</span>
+        <div>
+          <h1>MONSEDEX</h1>
+          <p id="subtitle">Monsekai Original · Generasi I</p>
+        </div>
+      </div>
+      <div class="topbar-right">
+        <span class="pill" id="dex-count">—</span>
+      </div>
+    </header>
+
+    <nav class="tabs" id="tabs">
+      <button class="tab active" data-tab="dex">Monsedex</button>
+      <button class="tab" data-tab="map">Peta Indonesia</button>
+      <button class="tab" data-tab="types">Tipe (18)</button>
+      <button class="tab" data-tab="gear">Equipment</button>
+    </nav>
+
+    <main id="main">
+      <section class="view active" id="view-dex">
+        <div class="controls">
+          <input id="search" type="search" placeholder="Cari nama, #ID, tipe..." autocomplete="off" />
+          <div class="filter-row">
+            <select id="filter-type"><option value="">Semua Tipe</option></select>
+            <select id="filter-form">
+              <option value="">Semua Bentuk</option>
+              <option value="normal">Normal</option>
+              <option value="astral">Astral</option>
+              <option value="elemen">Elemen</option>
+            </select>
+            <select id="filter-size">
+              <option value="">Semua Ukuran</option>
+              <option value="tiny">Tiny</option>
+              <option value="expo">Expo</option>
+            </select>
+            <select id="filter-category">
+              <option value="">Semua Kelas</option>
+              <option value="Normal">Normal</option>
+              <option value="Starter">Starter</option>
+              <option value="Legendary">Legendary</option>
+              <option value="Mythic">Mythic</option>
+            </select>
+            <select id="filter-region"><option value="">Semua Region</option></select>
+            <select id="sort">
+              <option value="id">No. Dex ↑</option>
+              <option value="bst">BST ↓</option>
+              <option value="name">Nama A–Z</option>
+            </select>
+          </div>
+          <div class="result-line"><span id="result-count"></span><span id="active-filters"></span></div>
+        </div>
+        <div class="dex-grid" id="dex-grid"></div>
+        <button class="load-more" id="load-more" hidden>Muat lebih banyak</button>
+      </section>
+
+      <section class="view" id="view-map">
+        <p class="section-note">Peta region berdasarkan kepulauan Indonesia. <b>3 area terbuka</b> (Sumatra, Jawa, Kalimantan); 4 region lain terkunci dan akan diperbarui nanti.</p>
+        <div class="map-wrap">
+          <canvas id="indonesia-map"></canvas>
+          <div class="map-legend" id="map-legend"></div>
+        </div>
+        <div class="panel" id="region-panel"></div>
+      </section>
+
+      <section class="view" id="view-types">
+        <p class="section-note">Matriks efektivitas 18 tipe (sama dengan referensi Pokédex). Baris = tipe penyerang, kolom = tipe bertahan.</p>
+        <div class="matrix-wrap"><table id="type-matrix"></table></div>
+        <div class="legend">
+          <span><i class="sw super"></i> 2× / 4×</span>
+          <span><i class="sw weak"></i> 0.5× / 0.25×</span>
+          <span><i class="sw none"></i> 0×</span>
+        </div>
+      </section>
+
+      <section class="view" id="view-gear">
+        <p class="section-note">Total <b>6 equipment kepala + 6 equipment badan</b> (3 tipe tubuh × 2 ukuran), plus <b>8 equipment unik</b> untuk sebagian Legendary/Mythic. Efek: <b>+5–10% damage skill</b> sesuai rarity, di-roll dengan <b>Bola Elemen</b>.</p>
+        <div class="filter-row">
+          <select id="gear-form">
+            <option value="">Semua Bentuk</option>
+            <option value="normal">Normal</option>
+            <option value="astral">Astral</option>
+            <option value="elemen">Elemen</option>
+          </select>
+          <select id="gear-size">
+            <option value="">Semua Ukuran</option>
+            <option value="tiny">Tiny</option>
+            <option value="expo">Expo</option>
+          </select>
+        </div>
+        <div class="gear-grid" id="gear-grid"></div>
+      </section>
+    </main>
+
+    <div class="detail-overlay" id="detail" hidden>
+      <div class="detail-head">
+        <button class="icon-btn" id="back">← Kembali</button>
+        <span id="detail-head-id"></span>
+      </div>
+      <div class="detail-scroll" id="detail-body"></div>
+    </div>
+
+    <div class="loading" id="loading">Memuat Monsedex…</div>
+  </div>
+  <script type="module" src="src/main.js"></script>
+</body>
+</html>

@@ -1,0 +1,12 @@
+{
+  "appId": "com.monsekai.monsedex",
+  "appName": "Monsedex",
+  "webDir": "dist",
+  "android": {
+    "allowMixedContent": false,
+    "backgroundColor": "#0d111b"
+  },
+  "server": {
+    "androidScheme": "https"
+  }
+}

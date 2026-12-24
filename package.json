@@ -1,0 +1,21 @@
+{
+  "name": "monsekai-monsedex",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Monsedex - katalog Monsekai original bergaya GBA, siap diekspor ke APK",
+  "type": "module",
+  "scripts": {
+    "dex:gen": "node scripts/generate-dex.mjs",
+    "build": "node scripts/build.mjs",
+    "dev": "node scripts/serve.mjs",
+    "apk:setup": "npm run build && npx cap add android && npx cap sync android",
+    "apk:sync": "npm run build && npx cap sync android",
+    "apk:build": "npm run apk:sync && cd android && ./gradlew assembleDebug",
+    "ci:build": "npm run dex:gen && npm run build && npx cap sync android && cd android && ./gradlew assembleDebug --no-daemon"
+  },
+  "devDependencies": {
+    "@capacitor/android": "^7.4.0",
+    "@capacitor/cli": "^7.4.0",
+    "@capacitor/core": "^7.4.0"
+  }
+}
