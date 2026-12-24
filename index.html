@@ -9,62 +9,64 @@
 </head>
 <body>
   <div id="app">
-    <header class="topbar">
-      <div class="brand">
-        <span class="brand-mark">◈</span>
-        <div>
-          <h1>MONSEKAI</h1>
-          <p id="subtitle">Petualangan GBA · Monsedex Original</p>
+    <div id="shell-bar">
+      <header class="topbar">
+        <div class="brand">
+          <span class="brand-mark">◈</span>
+          <div>
+            <h1>MONSEKAI</h1>
+            <p id="subtitle">Petualangan GBA · Monsedex Original</p>
+          </div>
         </div>
-      </div>
-      <div class="topbar-right">
-        <button class="mode-btn attack" id="btn-save" title="Simpan manual kapan saja (Ctrl+S)">💾 Save</button>
-        <span class="pill" id="dex-count">—</span>
-      </div>
-    </header>
+        <div class="topbar-right">
+          <button class="mode-btn attack" id="btn-save" title="Simpan manual kapan saja (Ctrl+S)">💾 Save</button>
+          <button class="mode-btn" id="btn-shell-close" title="Tutup menu">✕ Tutup</button>
+          <span class="pill" id="dex-count">—</span>
+        </div>
+      </header>
 
-    <nav class="tabs" id="tabs">
-      <button class="tab active" data-tab="adventure">Petualangan</button>
-      <button class="tab" data-tab="dex">Monsedex</button>
-      <button class="tab" data-tab="map">Peta</button>
-      <button class="tab" data-tab="items">Item</button>
-      <button class="tab" data-tab="save">Save (10)</button>
-      <button class="tab" data-tab="types">Tipe</button>
-      <button class="tab" data-tab="gear">Gear</button>
-    </nav>
+      <nav class="tabs" id="tabs">
+        <button class="tab active" data-tab="adventure">Petualangan</button>
+        <button class="tab" data-tab="dex">Monsedex</button>
+        <button class="tab" data-tab="map">Peta</button>
+        <button class="tab" data-tab="items">Item</button>
+        <button class="tab" data-tab="save">Save (10)</button>
+        <button class="tab" data-tab="types">Tipe</button>
+        <button class="tab" data-tab="gear">Gear</button>
+      </nav>
+    </div>
 
     <main id="main">
       <!-- ========== OVERWORLD ========== -->
       <section class="view active" id="view-adventure">
-        <div class="ow-hud">
-          <div class="ow-hud-row">
-            <b id="ow-map-name">Desa Lumut · Sumatra</b>
-            <div class="ow-hud-btns">
-              <button class="mode-btn" id="btn-menu">🎒 Tim & Tas</button>
-              <button class="mode-btn attack" id="btn-save-top">💾 Save</button>
-            </div>
-          </div>
-          <div class="ow-hud-row small"><span id="ow-quest">—</span><span id="ow-bag-count">🎒 0 item</span></div>
-          <div class="ow-party" id="ow-party-hp"></div>
-        </div>
         <div class="ow-wrap">
           <canvas id="ow-canvas"></canvas>
+          <div class="ow-hud" id="ow-hud">
+            <div class="ow-hud-row">
+              <b id="ow-map-name">Desa Lumut · Sumatra</b>
+              <span id="ow-bag-count">🎒 0 item</span>
+            </div>
+            <div class="ow-hud-row small"><span id="ow-quest">—</span></div>
+            <div class="ow-party" id="ow-party-hp"></div>
+          </div>
+          <div class="ow-float-top">
+            <button class="float-btn" id="btn-shell" title="Buka menu (M / Esc)">☰</button>
+            <button class="float-btn" id="btn-menu" title="Tim, Tas & Quest">🎒</button>
+            <button class="float-btn" id="btn-save-top" title="Save 10 slot (Ctrl+S)">💾</button>
+          </div>
           <div class="ow-controls">
             <div class="dpad show" id="ow-dpad">
               <button class="up" data-dir="up">▲</button><button class="left" data-dir="left">◀</button>
               <button class="right" data-dir="right">▶</button><button class="down" data-dir="down">▼</button>
             </div>
-            <div class="ow-actions">
-              <button class="mode-btn attack big" id="ow-action">A · Interaksi</button>
-              <p class="section-note" style="margin:6px 0 0;font-size:11px">WASD / Panah · Enter / Ketuk = bicara & membuka pintu · Tap arah = jalan · Ctrl+S = Save kapan saja</p>
-            </div>
+            <button class="float-btn big" id="ow-action" title="Interaksi (Enter / Ketuk layar)">A</button>
           </div>
-        </div>
-        <div id="ow-toast" class="ow-toast"></div>
-        <div class="ow-dialogue" id="ow-dialogue" hidden>
-          <div class="ow-dialogue-box" id="dlg-box">
-            <div class="dlg-head"><b id="dlg-speaker">—</b><span id="dlg-next">Lanjut ▸</span></div>
-            <p id="dlg-text"></p>
+          <div id="ow-toast" class="ow-toast"></div>
+          <div class="ow-dialogue" id="ow-dialogue" hidden>
+            <div class="ow-dialogue-box" id="dlg-box">
+              <div class="dlg-head"><b id="dlg-speaker">—</b><span id="dlg-next">Lanjut ▸</span></div>
+              <p id="dlg-text"></p>
+            </div>
           </div>
         </div>
       </section>

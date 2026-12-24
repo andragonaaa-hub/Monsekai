@@ -25,12 +25,12 @@ export function initOverworld({ battle, saveMenu, partyBag }) {
 
   function resize() {
     dpr = Math.min(2, window.devicePixelRatio || 1);
-    W = canvas.clientWidth || 640;
-    H = canvas.clientHeight || 400;
-    canvas.width = Math.round(W * dpr);
-    canvas.height = Math.round(H * dpr);
+    W = canvas.clientWidth || window.innerWidth || 640;
+    H = canvas.clientHeight || window.innerHeight || 400;
+    const nw = Math.round(W * dpr), nh = Math.round(H * dpr);
+    if (canvas.width !== nw || canvas.height !== nh) { canvas.width = nw; canvas.height = nh; }
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-    ctx.imageSmoothingEnabled = false;
+    ctx.imageSmoothingEnabled = true;
   }
   window.addEventListener('resize', resize);
   resize();
@@ -293,25 +293,34 @@ export function initOverworld({ battle, saveMenu, partyBag }) {
     const bob = walk ? Math.sin(time * 18) * 2 : Math.sin(time * 2.5) * 1;
     ctx.save();
     ctx.translate(cx, cy + bob);
-    ctx.fillStyle = 'rgba(0,0,0,0.38)';
-    ctx.beginPath(); ctx.ellipse(0, 12, 12, 5, 0, 0, Math.PI * 2); ctx.fill();
-    // Kaki & badan
+    const sh = ctx.createRadialGradient(0, 12, 1, 0, 12, 14);
+    sh.addColorStop(0, 'rgba(0,0,0,0.48)'); sh.addColorStop(1, 'rgba(0,0,0,0)');
+    ctx.fillStyle = sh;
+    ctx.beginPath(); ctx.ellipse(0, 12, 13, 5, 0, 0, Math.PI * 2); ctx.fill();
+    // Kaki & badan dengan volume cahaya
     ctx.fillStyle = '#24334e'; ctx.fillRect(-8, 2, 6, 11); ctx.fillRect(2, 2, 6, 11);
-    ctx.fillStyle = '#2a68a8';
+    const coat = ctx.createLinearGradient(-11, -16, 11, 6);
+    coat.addColorStop(0, '#4a90d4'); coat.addColorStop(0.55, '#2a68a8'); coat.addColorStop(1, '#173c68');
+    ctx.fillStyle = coat;
     ctx.beginPath(); ctx.roundRect(-11, -16, 22, 22, 5); ctx.fill();
+    ctx.fillStyle = 'rgba(255,255,255,0.18)'; ctx.fillRect(-10, -15, 3, 19);
     ctx.fillStyle = '#ffcf5c'; ctx.fillRect(-11, -5, 22, 3);
     // Kepala + topi penjelajah
-    ctx.fillStyle = '#f5c99f';
+    const face = ctx.createRadialGradient(-3, -25, 1, 0, -22, 10);
+    face.addColorStop(0, '#ffe0bc'); face.addColorStop(1, '#d9a679');
+    ctx.fillStyle = face;
     ctx.beginPath(); ctx.arc(0, -22, 9, 0, Math.PI * 2); ctx.fill();
-    ctx.fillStyle = '#b4475e';
+    const hat = ctx.createLinearGradient(-10, -34, 10, -24);
+    hat.addColorStop(0, '#d96d85'); hat.addColorStop(1, '#903348');
+    ctx.fillStyle = hat;
     ctx.beginPath(); ctx.arc(0, -25, 10, Math.PI, Math.PI * 2); ctx.fill();
-    ctx.fillStyle = '#d9627a'; ctx.fillRect(-14, -26, 28, 3);
+    ctx.fillStyle = '#e57890'; ctx.fillRect(-14, -26, 28, 3);
+    ctx.fillStyle = 'rgba(0,0,0,0.22)'; ctx.fillRect(-14, -24, 28, 1.5);
     if (dir !== 'up') {
       ctx.fillStyle = '#1d2638';
       const ex = dir === 'left' ? -3 : dir === 'right' ? 3 : 0;
       ctx.fillRect(-5 + ex, -22, 2.5, 3); ctx.fillRect(2.5 + ex, -22, 2.5, 3);
     }
-    // Ransel
     if (dir === 'up') { ctx.fillStyle = '#8c5b32'; ctx.beginPath(); ctx.roundRect(-8, -14, 16, 14, 4); ctx.fill(); }
     ctx.restore();
   }
@@ -320,14 +329,19 @@ export function initOverworld({ battle, saveMenu, partyBag }) {
     const bob = Math.sin(time * 2.2 + n.x) * 1.2;
     ctx.save();
     ctx.translate(cx, cy + bob);
-    ctx.fillStyle = 'rgba(0,0,0,0.35)';
+    const sh = ctx.createRadialGradient(0, 12, 1, 0, 12, 13);
+    sh.addColorStop(0, 'rgba(0,0,0,0.45)'); sh.addColorStop(1, 'rgba(0,0,0,0)');
+    ctx.fillStyle = sh;
     ctx.beginPath(); ctx.ellipse(0, 12, 12, 5, 0, 0, Math.PI * 2); ctx.fill();
     ctx.fillStyle = '#30405c'; ctx.fillRect(-7, 3, 5, 10); ctx.fillRect(2, 3, 5, 10);
     const g = ctx.createLinearGradient(-10, -18, 10, 12);
-    g.addColorStop(0, n.sprite); g.addColorStop(1, '#33425f');
+    g.addColorStop(0, n.sprite); g.addColorStop(0.55, n.sprite); g.addColorStop(1, '#33425f');
     ctx.fillStyle = g;
     ctx.beginPath(); ctx.moveTo(-10, 12); ctx.lineTo(-8, -14); ctx.lineTo(8, -14); ctx.lineTo(10, 12); ctx.closePath(); ctx.fill();
-    ctx.fillStyle = '#f4d2ae';
+    ctx.fillStyle = 'rgba(255,255,255,0.16)'; ctx.fillRect(-8, -13, 2.5, 24);
+    const face = ctx.createRadialGradient(-3, -24, 1, 0, -21, 9);
+    face.addColorStop(0, '#ffe0bc'); face.addColorStop(1, '#d5a57e');
+    ctx.fillStyle = face;
     ctx.beginPath(); ctx.arc(0, -21, 8.5, 0, Math.PI * 2); ctx.fill();
     ctx.fillStyle = '#251d26';
     ctx.beginPath(); ctx.arc(0, -24, 9, Math.PI, Math.PI * 2); ctx.fill();
@@ -354,42 +368,53 @@ export function initOverworld({ battle, saveMenu, partyBag }) {
           if (holdTimer <= 0) { startStep(dir); holdTimer = 0.12; }
         } else holdTimer = 0;
       }
+      resize();
       const map = getMap(state.player.mapId);
-      const pw = map.grid[0].length * TS, ph = map.grid.length * TS;
+      const cols = map.grid[0].length, rows = map.grid.length;
+      const pw = cols * TS, ph = rows * TS;
+      // Zoom menutup seluruh layar (cover) sehingga tidak ada tepi hitam
+      const zoom = Math.min(2.4, Math.max(W / pw, H / ph));
+      const sw = pw * zoom, sh = ph * zoom;
       const px = (moving ? fromX + (toX - fromX) * Math.min(1, moveT) : state.player.x) * TS + TS / 2;
       const py = (moving ? fromY + (toY - fromY) * Math.min(1, moveT) : state.player.y) * TS + TS / 2;
-      let camX = Math.round(px - W / 2), camY = Math.round(py - H / 2);
-      camX = pw > W ? Math.max(0, Math.min(pw - W, camX)) : Math.round((pw - W) / 2);
-      camY = ph > H ? Math.max(0, Math.min(ph - H, camY)) : Math.round((ph - H) / 2);
+      let camX = Math.round(px * zoom - W / 2), camY = Math.round(py * zoom - H / 2);
+      camX = Math.max(0, Math.min(Math.max(0, sw - W), camX));
+      camY = Math.max(0, Math.min(Math.max(0, sh - H), camY));
 
-      ctx.fillStyle = '#0c1a18'; ctx.fillRect(0, 0, W, H);
-      const x0 = Math.max(0, Math.floor(camX / TS)), y0 = Math.max(0, Math.floor(camY / TS));
-      const x1 = Math.min(map.grid[0].length - 1, Math.ceil((camX + W) / TS));
-      const y1 = Math.min(map.grid.length - 1, Math.ceil((camY + H) / TS));
+      // Latar alam berlanjut mulus di luar batas peta
+      const ground = map.indoor ? 'f' : '.';
+      ctx.fillStyle = map.indoor ? '#8b6442' : '#377447';
+      ctx.fillRect(0, 0, W, H);
+      const viewTS = TS * zoom;
+      const wx0 = Math.floor(camX / viewTS) - 1, wx1 = Math.ceil((camX + W) / viewTS) + 1;
+      const wy0 = Math.floor(camY / viewTS) - 1, wy1 = Math.ceil((camY + H) / viewTS) + 1;
 
-      // Lapisan dasar
-      for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) {
-        const ch = map.grid[y][x];
+      // Satu transformasi kamera untuk terrain, rintangan, NPC & pemain
+      ctx.save();
+      ctx.translate(-camX, -camY);
+      ctx.scale(zoom, zoom);
+      for (let y = wy0; y <= wy1; y++) for (let x = wx0; x <= wx1; x++) {
+        const inside = y >= 0 && y < rows && x >= 0 && x < cols;
+        const ch = inside ? map.grid[y][x] : ground;
         if (ch !== 'T' && ch !== 'R') drawTile(ctx, ch, x, y, time);
       }
-      // Lapisan atas + entitas diurutkan per baris untuk efek kedalaman
       const playerRow = Math.floor(py / TS);
-      for (let y = y0; y <= y1; y++) {
-        for (let x = x0; x <= x1; x++) {
-          const ch = map.grid[y][x];
-          if (ch === 'T' || ch === 'R') drawTile(ctx, ch, x, y, time);
+      for (let y = wy0; y <= wy1; y++) {
+        if (y >= 0 && y < rows) {
+          for (let x = Math.max(0, wx0); x <= Math.min(cols - 1, wx1); x++) {
+            const ch = map.grid[y][x];
+            if (ch === 'T' || ch === 'R') drawTile(ctx, ch, x, y, time);
+          }
         }
-        for (const n of map.npcs) if (n.y === y) drawNpc(n, n.x * TS + TS / 2 - camX, n.y * TS + TS / 2 - camY);
-        if (playerRow === y) drawTrainer(px - camX, py - camY, moveDir, moving);
+        for (const n of map.npcs) if (n.y === y) drawNpc(n, n.x * TS + TS / 2, n.y * TS + TS / 2);
+        if (playerRow === y) drawTrainer(px, py, moveDir, moving);
       }
-      // Vignette & bilah info ringan
-      const vg = ctx.createRadialGradient(W / 2, H / 2, H * 0.35, W / 2, H / 2, W * 0.72);
-      vg.addColorStop(0, 'rgba(0,0,0,0)'); vg.addColorStop(1, 'rgba(0,0,0,0.28)');
-      ctx.fillStyle = vg; ctx.fillRect(0, 0, W, H);
+      ctx.restore();
+
       if (state.repelSteps > 0) {
-        ctx.fillStyle = 'rgba(10,22,38,0.75)'; ctx.fillRect(8, 8, 150, 22);
-        ctx.fillStyle = '#8ef0ff'; ctx.font = 'bold 11px system-ui'; ctx.textAlign = 'left';
-        ctx.fillText(`◎ Penghalau: ${state.repelSteps} langkah`, 14, 23);
+        ctx.fillStyle = 'rgba(10,22,38,0.75)'; ctx.fillRect(W / 2 - 75, 10, 150, 22);
+        ctx.fillStyle = '#8ef0ff'; ctx.font = 'bold 11px system-ui'; ctx.textAlign = 'center';
+        ctx.fillText(`◎ Penghalau: ${state.repelSteps} langkah`, W / 2, 25);
       }
     }
     raf = requestAnimationFrame(frame);

@@ -134,17 +134,36 @@ export function initApp(dex) {
   overworld = initOverworld({ battle, saveMenu, partyBag });
 
   function switchTab(name) {
+    const playing = name === 'adventure';
     for (const t of document.querySelectorAll('.tab')) t.classList.toggle('active', t.dataset.tab === name);
     for (const v of document.querySelectorAll('.view')) v.classList.toggle('active', v.id === `view-${name}`);
-    overworld.setActive(name === 'adventure');
+    document.body.classList.toggle('playing', playing);
+    document.body.classList.remove('menu-open');
+    overworld.setActive(playing);
     if (name === 'save') saveMenu.refresh();
     if (name === 'items') renderItems();
-    if (name === 'adventure' && !state.started && !welcomeShown) {
+    if (playing && !state.started && !welcomeShown) {
       welcomeShown = true;
       overworld.openStarter();
     }
   }
   for (const tab of document.querySelectorAll('.tab')) tab.addEventListener('click', () => switchTab(tab.dataset.tab));
+
+  // Menu utama hanya tampil saat tombol melayang ☰ (atau M / Esc) ditekan
+  $('#btn-shell').onclick = () => {
+    document.body.classList.add('playing');
+    document.body.classList.toggle('menu-open');
+  };
+  $('#btn-shell-close').onclick = () => document.body.classList.remove('menu-open');
+  window.addEventListener('keydown', (e) => {
+    if (!document.body.classList.contains('playing')) return;
+    if (e.key === 'Escape' || e.key === 'm' || e.key === 'M') {
+      if (!saveMenu.isOpen() && !partyBag.isOpen() && $('#starter-modal').hidden && $('#battle-overlay').hidden) {
+        e.preventDefault();
+        document.body.classList.toggle('menu-open');
+      }
+    }
+  });
 
   function renderItems() {
     const cat = $('#item-cat').value;
@@ -172,7 +191,7 @@ export function initApp(dex) {
     },
   });
   renderGrid(); renderItems();
-  overworld.setActive(true);
+  switchTab('adventure');
 
   // ---------------- Detail + Stage ----------------
   let stageCtrl = null;
