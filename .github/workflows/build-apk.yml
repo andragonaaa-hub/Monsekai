@@ -38,7 +38,13 @@ jobs:
         shell: bash
         run: |
           SDKMGR="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
-          yes | "$SDKMGR" --licenses > /dev/null
+          # GitHub Actions memakai pipefail; yes akan SIGPIPE saat sdkmanager selesai.
+          # Periksa hanya exit code sdkmanager (PIPESTATUS[1]).
+          set +o pipefail
+          yes | "$SDKMGR" --licenses > /dev/null 2>&1
+          sdk_status=${PIPESTATUS[1]}
+          set -o pipefail
+          [ "$sdk_status" -eq 0 ]
           "$SDKMGR" "platforms;android-35" "build-tools;35.0.0"
 
       - name: Cache Gradle
