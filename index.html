@@ -4,7 +4,7 @@
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no" />
   <meta name="theme-color" content="#0d111b" />
-  <title>Monsedex — Katalog Monsekai</title>
+  <title>Monsekai — Petualangan & Monsedex</title>
   <link rel="stylesheet" href="src/style.css" />
 </head>
 <body>
@@ -13,24 +13,64 @@
       <div class="brand">
         <span class="brand-mark">◈</span>
         <div>
-          <h1>MONSEDEX</h1>
-          <p id="subtitle">Monsekai Original · Generasi I</p>
+          <h1>MONSEKAI</h1>
+          <p id="subtitle">Petualangan GBA · Monsedex Original</p>
         </div>
       </div>
       <div class="topbar-right">
+        <button class="mode-btn attack" id="btn-save" title="Simpan manual kapan saja (Ctrl+S)">💾 Save</button>
         <span class="pill" id="dex-count">—</span>
       </div>
     </header>
 
     <nav class="tabs" id="tabs">
-      <button class="tab active" data-tab="dex">Monsedex</button>
-      <button class="tab" data-tab="map">Peta Indonesia</button>
-      <button class="tab" data-tab="types">Tipe (18)</button>
-      <button class="tab" data-tab="gear">Equipment</button>
+      <button class="tab active" data-tab="adventure">Petualangan</button>
+      <button class="tab" data-tab="dex">Monsedex</button>
+      <button class="tab" data-tab="map">Peta</button>
+      <button class="tab" data-tab="items">Item</button>
+      <button class="tab" data-tab="save">Save (10)</button>
+      <button class="tab" data-tab="types">Tipe</button>
+      <button class="tab" data-tab="gear">Gear</button>
     </nav>
 
     <main id="main">
-      <section class="view active" id="view-dex">
+      <!-- ========== OVERWORLD ========== -->
+      <section class="view active" id="view-adventure">
+        <div class="ow-hud">
+          <div class="ow-hud-row">
+            <b id="ow-map-name">Desa Lumut · Sumatra</b>
+            <div class="ow-hud-btns">
+              <button class="mode-btn" id="btn-menu">🎒 Tim & Tas</button>
+              <button class="mode-btn attack" id="btn-save-top">💾 Save</button>
+            </div>
+          </div>
+          <div class="ow-hud-row small"><span id="ow-quest">—</span><span id="ow-bag-count">🎒 0 item</span></div>
+          <div class="ow-party" id="ow-party-hp"></div>
+        </div>
+        <div class="ow-wrap">
+          <canvas id="ow-canvas"></canvas>
+          <div class="ow-controls">
+            <div class="dpad show" id="ow-dpad">
+              <button class="up" data-dir="up">▲</button><button class="left" data-dir="left">◀</button>
+              <button class="right" data-dir="right">▶</button><button class="down" data-dir="down">▼</button>
+            </div>
+            <div class="ow-actions">
+              <button class="mode-btn attack big" id="ow-action">A · Interaksi</button>
+              <p class="section-note" style="margin:6px 0 0;font-size:11px">WASD / Panah · Enter / Ketuk = bicara & membuka pintu · Tap arah = jalan · Ctrl+S = Save kapan saja</p>
+            </div>
+          </div>
+        </div>
+        <div id="ow-toast" class="ow-toast"></div>
+        <div class="ow-dialogue" id="ow-dialogue" hidden>
+          <div class="ow-dialogue-box" id="dlg-box">
+            <div class="dlg-head"><b id="dlg-speaker">—</b><span id="dlg-next">Lanjut ▸</span></div>
+            <p id="dlg-text"></p>
+          </div>
+        </div>
+      </section>
+
+      <!-- ========== DEX ========== -->
+      <section class="view" id="view-dex">
         <div class="controls">
           <input id="search" type="search" placeholder="Cari nama, #ID, tipe..." autocomplete="off" />
           <div class="filter-row">
@@ -52,6 +92,7 @@
               <option value="Starter">Starter</option>
               <option value="Legendary">Legendary</option>
               <option value="Mythic">Mythic</option>
+              <option value="Pencipta">Pencipta</option>
             </select>
             <select id="filter-region"><option value="">Semua Region</option></select>
             <select id="sort">
@@ -66,8 +107,9 @@
         <button class="load-more" id="load-more" hidden>Muat lebih banyak</button>
       </section>
 
+      <!-- ========== MAP ========== -->
       <section class="view" id="view-map">
-        <p class="section-note">Peta region berdasarkan kepulauan Indonesia. <b>3 area terbuka</b> (Sumatra, Jawa, Kalimantan); 4 region lain terkunci dan akan diperbarui nanti.</p>
+        <p class="section-note">Peta kepulauan Indonesia yang lebih alam liar. <b>Kalimantan terbagi 3 area</b>: hanya <b>Kalimantan Barat</b> terbuka; Tengah & Timur dibuka lewat quest Pencipta. Total <b>3 area terbuka</b> saat ini.</p>
         <div class="map-wrap">
           <canvas id="indonesia-map"></canvas>
           <div class="map-legend" id="map-legend"></div>
@@ -75,8 +117,24 @@
         <div class="panel" id="region-panel"></div>
       </section>
 
+      <!-- ========== ITEMS ========== -->
+      <section class="view" id="view-items">
+        <p class="section-note">37 item orisinal terinspirasi kategori item game monster-taming klasik: Bola Penangkapan, Pemulihan, Penawar Status, Peningkat, Batu Unsur, dan Barang Kunci Quest.</p>
+        <div class="filter-row"><select id="item-cat"><option value="">Semua Kategori</option></select></div>
+        <div class="bag-summary" id="bag-summary"></div>
+        <div class="item-grid" id="item-grid"></div>
+      </section>
+
+      <!-- ========== SAVE ========== -->
+      <section class="view" id="view-save">
+        <p class="section-note"><b>10 slot save manual</b>, dapat dipanggil dari mana saja (Petualangan, Battle, Monsedex) lewat tombol <b>💾 Save</b> atau <b>Ctrl+S</b>. Progres tidak tersimpan otomatis — pilih slot lalu tekan <b>Simpan</b>.</p>
+        <div class="save-grid" id="save-grid"></div>
+        <p class="section-note" id="save-note"></p>
+      </section>
+
+      <!-- ========== TYPES ========== -->
       <section class="view" id="view-types">
-        <p class="section-note">Matriks efektivitas 18 tipe (sama dengan referensi Pokédex). Baris = tipe penyerang, kolom = tipe bertahan.</p>
+        <p class="section-note">Matriks efektivitas 18 tipe. Baris = tipe penyerang, kolom = tipe bertahan.</p>
         <div class="matrix-wrap"><table id="type-matrix"></table></div>
         <div class="legend">
           <span><i class="sw super"></i> 2× / 4×</span>
@@ -85,8 +143,9 @@
         </div>
       </section>
 
+      <!-- ========== GEAR ========== -->
       <section class="view" id="view-gear">
-        <p class="section-note">Total <b>6 equipment kepala + 6 equipment badan</b> (3 tipe tubuh × 2 ukuran), plus <b>8 equipment unik</b> untuk sebagian Legendary/Mythic. Efek: <b>+5–10% damage skill</b> sesuai rarity, di-roll dengan <b>Bola Elemen</b>.</p>
+        <p class="section-note">12 equipment dasar (6 kepala + 6 badan) + <b>11 equipment unik</b>: Legendary hanya tier tertinggi (<b>Mitos</b>), Mythic memiliki 2 tier tertinggi (<b>Legendaris + Mitos</b>). 3 tier tertinggi (Epik/Legendaris/Mitos) memiliki aura khas: <b>Arcana</b>, <b>Surya</b>, <b>Primordial</b>.</p>
         <div class="filter-row">
           <select id="gear-form">
             <option value="">Semua Bentuk</option>
@@ -104,12 +163,54 @@
       </section>
     </main>
 
+    <!-- ========== OVERLAYS ========== -->
     <div class="detail-overlay" id="detail" hidden>
       <div class="detail-head">
         <button class="icon-btn" id="back">← Kembali</button>
         <span id="detail-head-id"></span>
       </div>
       <div class="detail-scroll" id="detail-body"></div>
+    </div>
+
+    <div class="battle-overlay" id="battle-overlay" hidden>
+      <div class="battle-top">
+        <div id="battle-enemy-bar"></div>
+        <div id="battle-ally-bar"></div>
+      </div>
+      <canvas id="battle-canvas"></canvas>
+      <div class="battle-bottom">
+        <div style="display:flex;justify-content:flex-end;margin-bottom:6px"><button class="mode-btn attack" id="battle-save">💾 Save (10 slot)</button></div>
+        <div class="battle-log" id="battle-log"></div>
+        <div class="battle-menu" id="battle-menu"></div>
+      </div>
+    </div>
+
+    <div class="modal-overlay" id="save-modal" hidden>
+      <div class="modal">
+        <div class="modal-head"><h2>💾 Simpan / Muat Progres (10 Slot Manual)</h2><button class="icon-btn" id="save-close">✕</button></div>
+        <div class="save-grid" id="save-grid-modal"></div>
+        <p class="section-note" id="save-modal-note"></p>
+      </div>
+    </div>
+
+    <div class="modal-overlay" id="ow-menu" hidden>
+      <div class="modal">
+        <div class="modal-head"><h2>🎒 Tim, Tas & Quest</h2><button class="icon-btn" id="ow-menu-close">✕</button></div>
+        <div class="ow-menu-tabs" id="ow-menu-tabs">
+          <button class="mode-btn active" data-tab="party">Partai</button>
+          <button class="mode-btn" data-tab="bag">Tas</button>
+          <button class="mode-btn" data-tab="quest">Quest</button>
+        </div>
+        <div id="ow-menu-body"></div>
+      </div>
+    </div>
+
+    <div class="modal-overlay" id="starter-modal" hidden>
+      <div class="modal">
+        <div class="modal-head"><h2>Pilih Monsekai Pertamamu</h2><button class="icon-btn" id="starter-close">✕</button></div>
+        <p class="section-note">Penjaga Desa Rangkai memberimu satu pendamping untuk memulai petualangan di Sumatra.</p>
+        <div class="starter-cards" id="starter-cards"></div>
+      </div>
     </div>
 
     <div class="loading" id="loading">Memuat Monsedex…</div>

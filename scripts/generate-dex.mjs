@@ -3,23 +3,29 @@ import { resolve } from 'node:path';
 import { TYPES, TYPE_META } from '../src/data/typeChart.js';
 import {
   EQUIP_TYPES, SIZES, TYPE_META_EQ, SIZE_META, STAT_KEYS,
-  RARITY_META, EQUIPMENT_CATALOG, UNIQUE_EQUIPMENT,
+  RARITY_META, AURA_META, EQUIPMENT_CATALOG, UNIQUE_EQUIPMENT,
   getSpeciesEquipment, calcEffectiveStats,
 } from '../src/data/equipment.js';
+import { ITEMS } from '../src/data/items.js';
+import { initMastery } from '../src/data/mastery.js';
 
 const SEED = 20261224;
 const TOTAL = 1152;
 const OUT = resolve(import.meta.dirname, '../assets/data/monsedex.json');
 
+// Kalimantan dibagi 3 area; hanya 1 yang terbuka sekarang, 2 dibuka lewat quest.
 export const REGIONS = [
-  { id: 'sumatra', name: 'Sumatra', area: 'Hutan Hujan Bukit Barisan', open: true, biome: 'Hutan hujan tropis & gunung berapi', color: '#5cd68a' },
-  { id: 'jawa', name: 'Jawa', area: 'Dataran Tinggi Priangan', open: true, biome: 'Hutan pegunungan & sawah terasering', color: '#ffcf5c' },
-  { id: 'kalimantan', name: 'Kalimantan', area: 'Hutan Khatulistiwa', open: true, biome: 'Rawa gambut & kanopi hutan borneo', color: '#5fe0ff' },
-  { id: 'sulawesi', name: 'Sulawesi', area: 'Taman Batu Tondano', open: false, biome: 'Dataran tinggi & gua karst', color: '#9aa4b8' },
-  { id: 'nusatenggara', name: 'Nusa Tenggara', area: 'Savana Komodo', open: false, biome: 'Savana kering & pesisir karang', color: '#9aa4b8' },
-  { id: 'maluku', name: 'Maluku', area: 'Lautan Bintang', open: false, biome: 'Kepulauan terumbu & arus laut', color: '#9aa4b8' },
-  { id: 'papua', name: 'Papua', area: 'Pegunungan Sudirman', open: false, biome: 'Hutan kabut alpine & lembah purba', color: '#9aa4b8' },
+  { id: 'sumatra', name: 'Sumatra', area: 'Hutan Hujan Bukit Barisan', open: true, biome: 'Hutan hujan tropis & gunung berapi', color: '#5cd68a', shape: 'sumatra' },
+  { id: 'jawa', name: 'Jawa', area: 'Dataran Tinggi Priangan', open: true, biome: 'Hutan pegunungan & sawah terasering', color: '#ffcf5c', shape: 'jawa' },
+  { id: 'kalimantan-barat', name: 'Kalimantan Barat', area: 'Rawa Kapuas', open: true, biome: 'Rawa gambut & kanopi hutan borneo', color: '#5fe0ff', shape: 'kalimantan-barat', parent: 'kalimantan' },
+  { id: 'kalimantan-tengah', name: 'Kalimantan Tengah', area: 'Hutan Khatulistiwa', open: false, unlockQuest: 'q-relik-cahaya', biome: 'Hutan hutan lebat & sungai berliku', color: '#5fe0ff', shape: 'kalimantan-tengah', parent: 'kalimantan' },
+  { id: 'kalimantan-timur', name: 'Kalimantan Timur', area: 'Pegunungan Meratus', open: false, unlockQuest: 'q-serpihan-obsidian', biome: 'Gua karst & puncak kabut', color: '#5fe0ff', shape: 'kalimantan-timur', parent: 'kalimantan' },
+  { id: 'sulawesi', name: 'Sulawesi', area: 'Taman Batu Tondano', open: false, biome: 'Dataran tinggi & gua karst', color: '#9aa4b8', shape: 'sulawesi' },
+  { id: 'nusatenggara', name: 'Nusa Tenggara', area: 'Savana Komodo', open: false, biome: 'Savana kering & pesisir karang', color: '#9aa4b8', shape: 'nusatenggara' },
+  { id: 'maluku', name: 'Maluku', area: 'Lautan Bintang', open: false, biome: 'Kepulauan terumbu & arus laut', color: '#9aa4b8', shape: 'maluku' },
+  { id: 'papua', name: 'Papua', area: 'Pegunungan Sudirman', open: false, biome: 'Hutan kabut alpine & lembah purba', color: '#9aa4b8', shape: 'papua' },
 ];
+export const OPEN_REGIONS = REGIONS.filter((r) => r.open);
 
 function rngFactory(seed) {
   let a = seed >>> 0;
@@ -89,25 +95,26 @@ const MOVE_BY_TYPE = {
   Steel: ['Bilah Baja', 'Lempar Magnet', 'Pelat Penghancur', 'Kilau Logam'],
   Fairy: ['Debu Bintang', 'Pesona Cahaya', 'Sinar Pelangi', 'Berkah Fae'],
 };
-const UNIVERSAL_MOVES = ['Serangan Dasar', 'Daya Tahan', 'Pukulan Gema', 'Ledakan Netral'];
-
-const SYLLABLE_A = ['Em', 'Tor', 'Va', 'Lu', 'Kry', 'Zep', 'Sol', 'Nyx', 'Astra', 'Gala', 'Ter', 'Ves', 'Py', 'Thal', 'Bri', 'Kor', 'Sil', 'Or', 'Fae', 'Drak'];
-const SYLLABLE_B = ['ber', 'lon', 'kai', 'sia', 'vox', 'rin', 'thos', 'mira', 'gorn', 'lyn', 'dra', 'phex', 'wen', 'zar', 'nox', 'lum', 'tide', 'flare'];
-const SYLLABLE_C = ['kit', 'rex', 'ion', 'ara', 'guard', 'wisp', 'titan', 'ling', 'vane', 'core', 'pup', 'arch', 'fae', 'drake', 'shell', 'spark', 'bloom'];
+const STATUS_MOVES = [
+  { name: 'Aura Bertahan', type: 'Normal', effect: 'Naikkan Pertahanan' },
+  { name: 'Pusat Tenang', type: 'Psychic', effect: 'Naikkan Ketahanan' },
+  { name: 'Teriak Semangat', type: 'Normal', effect: 'Naikkan Kecepatan' },
+];
 
 const SILHOUETTES = {
-  normal: ['knight', 'feline', 'winged', 'mage', 'golem', 'ranger'],
+  normal: ['knight', 'feline', 'winged', 'mage', 'golem', 'ranger', 'beast'],
   astral: ['wisp', 'seraph', 'nebula', 'orb', 'specter', 'comet'],
   elemen: ['crystal', 'flame', 'tide', 'stone', 'storm', 'bloom'],
 };
-const PATTERNS = ['stripes', 'spots', 'glow', 'crystal', 'runes', 'plates'];
+const PATTERNS = ['stripes', 'spots', 'glow', 'crystal', 'runes', 'plates', 'fur', 'scales'];
+const TEMPERAMENTS = ['fierce', 'fierce', 'cute', 'cute', 'noble', 'playful'];
 const DEX_HABITAT = ['hutan berkabut', 'puncak gunung berapi', 'lautan dalam', 'padang kristal', 'reruntuhan kuno', 'awan badai', 'guwa berpendar', 'taman bintang'];
 const DEX_BEHAVIOR = ['menjaga wilayahnya dengan garang', 'mengumpulkan cahaya saat senja', 'berlari menyusuri arus energi', 'berdiam diri lalu meledak dalam serangan', 'memanggil rekan lewat pita cahaya', 'menyerap unsur dari tanah sekitar', 'melindungi makhluk kecil di sekitarnya', 'mengukir pola di permukaan batu'];
 const DEX_LORE = ['energinya berdenyut mengikuti ritme jantung', 'sisiknya berubah warna saat emosi meningkat', 'jejak kakinya meninggalkan kilau sesaat', 'suara yang dikeluarkannya menggema lintas lembah', 'intinya menyimpan memori bentang alam purba', 'aura yang memancar cukup untuk menerangi malam'];
 
 function statsFor(stage, types, form, size, category) {
-  const key = category === 'Legendary' || category === 'Mythic' ? category : stage;
-  const range = { 1: [300, 365], 2: [405, 475], 3: [510, 590], 'Legendary': [665, 725], 'Mythic': [600, 655] }[key];
+  const key = category === 'Legendary' || category === 'Mythic' || category === 'Pencipta' ? category : stage;
+  const range = { 1: [300, 365], 2: [405, 475], 3: [510, 590], Legendary: [665, 725], Mythic: [600, 655], Pencipta: [900, 900] }[key];
   const budget = between(range[0], range[1]);
   const weights = Object.fromEntries(STAT_KEYS.map((k) => [k, 1]));
   for (const t of types) for (const [k, v] of Object.entries(TYPE_BIAS[t] || {})) weights[k] += v / 12;
@@ -133,48 +140,54 @@ function ivEvFor(rngLocal, category) {
     const k = rngLocal() > 0.55 ? primary[Math.floor(rngLocal() * primary.length)] : STAT_KEYS[Math.floor(rngLocal() * 6)];
     if (ev[k] >= 252) continue;
     const step = Math.min(remaining, 252 - ev[k], 4 + Math.floor(rngLocal() * 24));
-    ev[k] += step - (step % 4);
-    remaining -= step - (step % 4);
+    const rounded = step - (step % 4);
+    ev[k] += rounded;
+    remaining -= rounded;
   }
   return { iv, ev };
 }
 
 function makeMoves(rngLocal, types, tier) {
   const pool = [];
-  for (const t of types) pool.push(...MOVE_BY_TYPE[t].map((name) => ({ name, type: t })));
-  pool.push(...MOVE_BY_TYPE.Normal.map((name) => ({ name, type: 'Normal' })));
-  for (const name of UNIVERSAL_MOVES) pool.push({ name, type: types[0] });
+  for (const t of types) pool.push(...MOVE_BY_TYPE[t].map((name) => ({ name, type: t, kind: 'damage' })));
+  pool.push(...MOVE_BY_TYPE.Normal.map((name) => ({ name, type: 'Normal', kind: 'damage' })));
+  for (const m of STATUS_MOVES) pool.push({ ...m, kind: 'status' });
   const chosen = [];
   const used = new Set();
   while (chosen.length < 6) {
     const m = pool[Math.floor(rngLocal() * pool.length)];
     if (used.has(m.name)) continue;
     used.add(m.name);
-    const power = 35 + tier * 18 + Math.floor(rngLocal() * 45);
+    const isStatus = m.kind === 'status';
     chosen.push({
       name: m.name,
       type: m.type,
-      category: rngLocal() > 0.45 ? 'Fisik' : 'Khusus',
-      power,
+      kind: m.kind,
+      category: isStatus ? 'Status' : (rngLocal() > 0.45 ? 'Fisik' : 'Khusus'),
+      power: isStatus ? 0 : 35 + tier * 18 + Math.floor(rngLocal() * 45),
       accuracy: 90 + Math.floor(rngLocal() * 11),
-      effect: rngLocal() > 0.72 ? pick(['Luka Bakar', 'Racun', 'Beku', 'Ketakutan', 'Turunkan Pertahanan']) : null,
+      effect: isStatus ? m.effect : (rngLocal() > 0.72 ? pick(['Luka Bakar', 'Racun', 'Beku', 'Ketakutan', 'Turunkan Pertahanan']) : null),
+      mastery: initMastery(),
     });
   }
   return chosen;
 }
 
-function makeRecipe(rngLocal, form, size, primaryType, silhouetteOverride) {
+function makeRecipe(rngLocal, form, size, primaryType, silhouetteOverride, category) {
   const glow = ['Fire', 'Electric', 'Psychic', 'Ghost', 'Fairy', 'Dragon'].includes(primaryType);
+  const temper = category === 'Legendary' || category === 'Pencipta' ? 'fierce' : pick(TEMPERAMENTS);
   return {
-    silhouette: silhouetteOverride || SILHOUETTES[form][Math.floor(rngLocal() * SILHOUETTES[form].length)],
+    silhouette: silhouetteOverride || pick(SILHOUETTES[form]),
     horns: between(0, form === 'elemen' ? 3 : 2),
     tail: form === 'astral' ? (rngLocal() > 0.5 ? 2 : 0) : between(0, 3),
     eyes: rngLocal() > 0.85 ? 3 : 2,
-    pattern: PATTERNS[Math.floor(rngLocal() * PATTERNS.length)],
+    pattern: pick(PATTERNS),
     aura: glow || form === 'astral' ? primaryType.toLowerCase() : 'none',
     crest: rngLocal() > 0.55,
     glow: glow || form === 'astral',
     wings: form === 'astral' && rngLocal() > 0.35,
+    temperament: temper,
+    coats: pick(['fur', 'scale', 'plate', 'chitin', 'feather']),
   };
 }
 
@@ -183,6 +196,8 @@ function paletteFor(types, rngLocal) {
   const secondary = types[1] ? mix(TYPE_META[types[1]].color, primary, 0.32) : mix(primary, '#ffffff', 0.45);
   return {
     primary, secondary,
+    highlight: mix(primary, '#ffffff', 0.55),
+    mid: mix(primary, '#0b0d17', 0.22),
     shade: mix(primary, '#0b0d17', 0.55),
     outline: mix(primary, '#05060c', 0.82),
     eye: mix(secondary, '#ffffff', 0.6),
@@ -195,62 +210,150 @@ function dexEntry(name, types, form, size, rngLocal) {
   return `${name} adalah Monsekai tipe ${types.join('/')} bertubuh ${f} berukuran ${s}. Konon ia menghuni ${pick(DEX_HABITAT)} dan ${pick(DEX_BEHAVIOR)}. ${pick(DEX_LORE)}.`.replace(/^./, (c) => c.toUpperCase());
 }
 
-const usedNames = new Set();
-function uniqueName(base, id) {
-  if (!usedNames.has(base)) { usedNames.add(base); return base; }
-  const tags = ['II', 'III', 'IV', 'V', 'Prime', 'Nova', 'Zero', 'Arc', 'Vex', 'Astra'];
-  for (let i = 0; i < 64; i++) {
-    const alt = `${base} ${tags[(id + i) % tags.length]}${i >= tags.length ? ' ' + (i + 1) : ''}`;
-    if (!usedNames.has(alt)) { usedNames.add(alt); return alt; }
+// ---------------- Nama unik beragam sumber, tanpa duplikasi token / angka Romawi ----------------
+const USED_NAMES = new Set();
+const USED_TOKENS = new Set();
+const ROMAN = /^(I|II|III|IV|V|VI|VII|VIII|IX|X)$/;
+function tokenize(name) {
+  return name.toLowerCase().split(/[^a-z]+/).filter((w) => w.length > 1 && !ROMAN.test(w));
+}
+function reserveName(name) {
+  USED_NAMES.add(name.toLowerCase());
+  for (const t of tokenize(name)) USED_TOKENS.add(t);
+}
+function uniqueName(base, rngLocal) {
+  const lower = base.toLowerCase();
+  if (!USED_NAMES.has(lower) && tokenize(base).every((t) => !USED_TOKENS.has(t))) {
+    reserveName(base);
+    return base;
   }
-  throw new Error('Tidak bisa membuat nama unik untuk ' + base);
+  return null;
 }
 
+// Kurasi 24 spesies utama + 2 Pencipta (nama dari mitologi Nordik, Kitab Sukses Solomon,
+// wayang/Jawa kuno, sejarah & fantasi; tidak memakai akhiran "mon" atau angka Romawi).
 const curated = [
   { name: 'Emberkit', types: ['Fire'], form: 'normal', size: 'tiny', category: 'Starter', stage: 1, evolution: 2, silhouette: 'feline', ability: 'Bara Hidup' },
   { name: 'Cinderclaw', types: ['Fire', 'Fighting'], form: 'normal', size: 'tiny', category: 'Starter', stage: 2, evolution: 3, silhouette: 'knight', ability: 'Panas Kilat' },
   { name: 'Infernovex', types: ['Fire', 'Steel'], form: 'normal', size: 'expo', category: 'Starter', stage: 3, evolution: null, silhouette: 'golem', ability: 'Tahan Api' },
-  { name: 'Tidepup', types: ['Water'], form: 'elemen', size: 'tiny', category: 'Starter', stage: 1, evolution: 5, silhouette: 'tide', ability: 'Arus Tenang' },
-  { name: 'Coraltide', types: ['Water', 'Fairy'], form: 'elemen', size: 'tiny', category: 'Starter', stage: 2, evolution: 6, silhouette: 'crystal', ability: 'Pasang Surut' },
+  { name: 'Tidewisp', types: ['Water'], form: 'elemen', size: 'tiny', category: 'Starter', stage: 1, evolution: 5, silhouette: 'tide', ability: 'Arus Tenang' },
+  { name: 'Coralveil', types: ['Water', 'Fairy'], form: 'elemen', size: 'tiny', category: 'Starter', stage: 2, evolution: 6, silhouette: 'crystal', ability: 'Pasang Surut' },
   { name: 'Abyssalord', types: ['Water', 'Dragon'], form: 'elemen', size: 'expo', category: 'Starter', stage: 3, evolution: null, silhouette: 'storm', ability: 'Kulit Basah' },
-  { name: 'Sproutling', types: ['Grass'], form: 'normal', size: 'tiny', category: 'Starter', stage: 1, evolution: 8, silhouette: 'ranger', ability: 'Fotosintesis' },
-  { name: 'Bloomguard', types: ['Grass', 'Fairy'], form: 'normal', size: 'tiny', category: 'Starter', stage: 2, evolution: 9, silhouette: 'mage', ability: 'Akar Dalam' },
+  { name: 'Sproutale', types: ['Grass'], form: 'normal', size: 'tiny', category: 'Starter', stage: 1, evolution: 8, silhouette: 'ranger', ability: 'Fotosintesis' },
+  { name: 'Bloomward', types: ['Grass', 'Fairy'], form: 'normal', size: 'tiny', category: 'Starter', stage: 2, evolution: 9, silhouette: 'mage', ability: 'Akar Dalam' },
   { name: 'Verdantitan', types: ['Grass', 'Ground'], form: 'elemen', size: 'expo', category: 'Starter', stage: 3, evolution: null, silhouette: 'stone', ability: 'Spora Lincah' },
-  { name: 'Solaryx', types: ['Fire', 'Flying'], form: 'astral', size: 'expo', category: 'Legendary', silhouette: 'seraph', ability: 'Bara Kosmik' },
-  { name: 'Thalassor', types: ['Water', 'Ice'], form: 'elemen', size: 'expo', category: 'Legendary', silhouette: 'tide', ability: 'Pasang Abadi' },
-  { name: 'Voltarchon', types: ['Electric', 'Dragon'], form: 'normal', size: 'expo', category: 'Legendary', silhouette: 'golem', ability: 'Voltase Ilahi' },
-  { name: 'Gaiaeon', types: ['Grass', 'Ground'], form: 'elemen', size: 'expo', category: 'Legendary', silhouette: 'bloom', ability: 'Jantung Bumi' },
-  { name: 'Noctivane', types: ['Dark', 'Ghost'], form: 'astral', size: 'expo', category: 'Legendary', silhouette: 'specter', ability: 'Malam Abadi' },
-  { name: 'Aetherion', types: ['Psychic', 'Fairy'], form: 'astral', size: 'expo', category: 'Legendary', silhouette: 'nebula', ability: 'Indra Kosmik' },
-  { name: 'Ferrumprime', types: ['Steel', 'Rock'], form: 'normal', size: 'expo', category: 'Legendary', silhouette: 'knight', ability: 'Lapisan Baja' },
-  { name: 'Borealisk', types: ['Ice', 'Dragon'], form: 'elemen', size: 'expo', category: 'Legendary', silhouette: 'crystal', ability: 'Beku Purba' },
-  { name: 'Zephyrion', types: ['Flying', 'Dragon'], form: 'astral', size: 'expo', category: 'Legendary', silhouette: 'comet', ability: 'Angin Berkah' },
-  { name: 'Lumifae', types: ['Fairy', 'Psychic'], form: 'astral', size: 'tiny', category: 'Mythic', silhouette: 'wisp', ability: 'Berkah Bintang' },
-  { name: 'Chronowisp', types: ['Psychic', 'Ghost'], form: 'astral', size: 'tiny', category: 'Mythic', silhouette: 'orb', ability: 'Gema Waktu' },
-  { name: 'Nyxmarrow', types: ['Dark', 'Poison'], form: 'normal', size: 'tiny', category: 'Mythic', silhouette: 'mage', ability: 'Sentuhan Nekro' },
-  { name: 'Vespira', types: ['Bug', 'Flying'], form: 'elemen', size: 'tiny', category: 'Mythic', silhouette: 'flame', ability: 'Kawanan Kilat' },
-  { name: 'Terracore', types: ['Ground', 'Rock'], form: 'elemen', size: 'tiny', category: 'Mythic', silhouette: 'stone', ability: 'Pondasi Bumi' },
-  { name: 'Astrapulse', types: ['Electric', 'Fairy'], form: 'astral', size: 'tiny', category: 'Mythic', silhouette: 'comet', ability: 'Pesona Voltase' },
+  // 3 Legendary per area terbuka = 9 Legendary yang tersedia
+  { name: 'Solaryx', types: ['Fire', 'Flying'], form: 'astral', size: 'expo', category: 'Legendary', silhouette: 'seraph', ability: 'Bara Kosmik', region: 'sumatra' },
+  { name: 'Boreas Vault', types: ['Ice', 'Flying'], form: 'elemen', size: 'expo', category: 'Legendary', silhouette: 'crystal', ability: 'Angin Utara', region: 'sumatra' },
+  { name: 'Voltarchon', types: ['Electric', 'Dragon'], form: 'normal', size: 'expo', category: 'Legendary', silhouette: 'golem', ability: 'Voltase Ilahi', region: 'sumatra' },
+  { name: 'Gaiaeon', types: ['Grass', 'Ground'], form: 'elemen', size: 'expo', category: 'Legendary', silhouette: 'bloom', ability: 'Jantung Bumi', region: 'jawa' },
+  { name: 'Noctivane', types: ['Dark', 'Ghost'], form: 'astral', size: 'expo', category: 'Legendary', silhouette: 'specter', ability: 'Malam Abadi', region: 'jawa' },
+  { name: 'Aetherion', types: ['Psychic', 'Fairy'], form: 'astral', size: 'expo', category: 'Legendary', silhouette: 'nebula', ability: 'Indra Kosmik', region: 'jawa' },
+  { name: 'Ferrumprime', types: ['Steel', 'Rock'], form: 'normal', size: 'expo', category: 'Legendary', silhouette: 'knight', ability: 'Lapisan Baja', region: 'kalimantan-barat' },
+  { name: 'Borealisk', types: ['Ice', 'Dragon'], form: 'elemen', size: 'expo', category: 'Legendary', silhouette: 'crystal', ability: 'Beku Purba', region: 'kalimantan-barat' },
+  { name: 'Zephyrion', types: ['Flying', 'Dragon'], form: 'astral', size: 'expo', category: 'Legendary', silhouette: 'comet', ability: 'Angin Berkah', region: 'kalimantan-barat' },
+  // Mythic
+  { name: 'Lumifae', types: ['Fairy', 'Psychic'], form: 'astral', size: 'tiny', category: 'Mythic', silhouette: 'wisp', ability: 'Berkah Bintang', region: 'sumatra' },
+  { name: 'Chronowisp', types: ['Psychic', 'Ghost'], form: 'astral', size: 'tiny', category: 'Mythic', silhouette: 'orb', ability: 'Gema Waktu', region: 'jawa' },
+  { name: 'Nyxmarrow', types: ['Dark', 'Poison'], form: 'normal', size: 'tiny', category: 'Mythic', silhouette: 'mage', ability: 'Sentuhan Nekro', region: 'kalimantan-barat' },
+  { name: 'Vespira', types: ['Bug', 'Flying'], form: 'elemen', size: 'tiny', category: 'Mythic', silhouette: 'flame', ability: 'Kawanan Kilat', region: 'sumatra' },
+  { name: 'Terracore', types: ['Ground', 'Rock'], form: 'elemen', size: 'tiny', category: 'Mythic', silhouette: 'stone', ability: 'Pondasi Bumi', region: 'jawa' },
+  { name: 'Astrapulse', types: ['Electric', 'Fairy'], form: 'astral', size: 'tiny', category: 'Mythic', silhouette: 'comet', ability: 'Pesona Voltase', region: 'kalimantan-barat' },
+];
+curated.forEach((c) => reserveName(c.name));
+reserveName('Alba Sphaera');
+reserveName('Ater Cubus');
+
+// Sumber kosakata tidak dipakai ulang lintas spesies.
+const LORE_WORDS = [
+  // Nordik
+  'Fenrir', 'Yggdras', 'Bifrost', 'Svartalf', 'Skadi', 'Mjoln', 'Valkyr', 'Ragnar', 'Fimbul',
+  'Niflheim', 'Muspel', 'Vanir', 'Aesir', 'Hugin', 'Munin', 'Jormung', 'Sleipnir', 'Garm',
+  'Draugr', 'Vana', 'Eitr', 'Galdr', 'Runar', 'Urd', 'Verdandi', 'Skuld', 'Vidarr', 'Alfheim',
+  'Bael', 'Surtr', 'Loki', 'Odin', 'Freya', 'Baldr', 'Heimdall', 'Norns', 'Hela', 'Svart',
+  // Kitab Sukses Solomon / grimoire
+  'Raziel', 'Malach', 'Zaphkiel', 'Sariel', 'Cassiel', 'Bethor', 'Enoch', 'Sepher', 'Sigil',
+  'Pentalpha', 'Arbatel', 'Lemegeton', 'Shem', 'Nuriel', 'Anael', 'Zadkiel', 'Barattiel',
+  'Achaiah', 'Ilda', 'Asmodel', 'Tzaph', 'Geburah', 'Chesed', 'Kether', 'Binah', 'Chokmah',
+  'Yesod', 'Malkuth', 'Hod', 'Netzach', 'Tiphereth', 'Daath', 'Elohim', 'Sabaoth', 'Adonai',
+  // Jawa / Nusantara kuno
+  'Arjuna', 'Bima', 'Gatot', 'Kala', 'Rangga', 'Surya', 'Cakra', 'Wukir', 'Baskara',
+  'Nirmala', 'Laksmana', 'Dewi', 'Bayu', 'Agni', 'Sampurna', 'Wijaya', 'Kusuma', 'Ratna',
+  'Prabu', 'Pandawa', 'Kurawa', 'Dwaraka', 'Banyu', 'Sasmita', 'Wibawa', 'Sekar', 'Laras',
+  'Tirta', 'Giri', 'Wana', 'Bumi', 'Akasa', 'Cahya', 'Lintang', 'Sengkala', 'Aji', 'Sakti',
+  // Sejarah / mitologi klasik
+  'Atlas', 'Hyperion', 'Boreas', 'Zephyr', 'Thalassa', 'Chronos', 'Erebus', 'Selene',
+  'Helios', 'Triton', 'Nereus', 'Orpheus', 'Lyra', 'Draco', 'Phoenix', 'Griffin', 'Basilisk',
+  'Chimera', 'Leviathan', 'Behemoth', 'Manticore', 'Dryad', 'Naiad', 'Satyr', 'Titan',
+  'Olympus', 'Styx', 'Lethe', 'Elysium', 'Circe', 'Medea', 'Perseus', 'Cassiopeia', 'Andromeda',
+  'Vesper', 'Solace', 'Halcyon', 'Kestrel', 'Morrow', 'Sanctum', 'Reliquary', 'Zenith', 'Nadir',
+  'Aegis', 'Tempest', 'Mirage', 'Requiem', 'Obsidian', 'Aurora', 'Cobalt', 'Onyx', 'Opal',
+  'Amber', 'Jade', 'Quill', 'Thorne', 'Vale', 'Wren', 'Cinder', 'Ember', 'Lumen', 'Dusk',
+];
+const PREFIXES = [
+  'Ael', 'Ar', 'Bel', 'Brim', 'Cal', 'Cael', 'Cor', 'Cy', 'Dae', 'Dor', 'Drak', 'El', 'Ery',
+  'Fae', 'Fen', 'Fyr', 'Gal', 'Gel', 'Gly', 'Grim', 'Hal', 'Hel', 'Hyr', 'Ith', 'Jor', 'Kael',
+  'Kar', 'Kel', 'Kor', 'Kry', 'Lae', 'Lor', 'Lum', 'Mal', 'Mar', 'Mor', 'Nae', 'Ner', 'Nil',
+  'Nyx', 'Or', 'Ost', 'Pyr', 'Qua', 'Ral', 'Ryn', 'Sae', 'Sol', 'Syl', 'Tal', 'Thal', 'Tor',
+  'Umb', 'Val', 'Van', 'Vel', 'Vor', 'Vyr', 'Wyn', 'Xan', 'Yar', 'Zan', 'Zep', 'Zyr',
+  'Ab', 'Ad', 'Al', 'Am', 'An', 'Ap', 'As', 'At', 'Av', 'Ba', 'Be', 'Bi', 'Bo', 'Ca', 'Ce',
+  'Ch', 'Da', 'De', 'Di', 'Dr', 'Du', 'Eb', 'Ed', 'Ek', 'En', 'Er', 'Es', 'Fa', 'Fe', 'Fi',
+  'Fo', 'Ga', 'Ge', 'Ha', 'He', 'Hi', 'Ho', 'Im', 'In', 'Is', 'Ka', 'Ke', 'Ki', 'La', 'Le',
+  'Li', 'Ma', 'Me', 'Mi', 'Mo', 'Na', 'Ne', 'Ni', 'No', 'Pa', 'Pe', 'Pi', 'Ra', 'Re', 'Ri',
+  'Ro', 'Sa', 'Se', 'Si', 'So', 'Ta', 'Te', 'Ti', 'To', 'Ul', 'Ur', 'Ve', 'Vi', 'Vo', 'Ya', 'Za',
+];
+const SUFFIXES = [
+  'ara', 'ion', 'ith', 'ora', 'iel', 'eth', 'wyn', 'mere', 'vale', 'dris', 'kith', 'lune',
+  'rath', 'sia', 'thos', 'vane', 'wisp', 'zar', 'lyn', 'phen', 'gorn', 'mira', 'tide',
+  'flare', 'born', 'crest', 'fang', 'glow', 'halo', 'heart', 'horn', 'leaf', 'light',
+  'mark', 'night', 'peak', 'reef', 'root', 'scale', 'song', 'spark', 'stone', 'storm',
+  'strike', 'thorn', 'tide', 'veil', 'ward', 'wing', 'wrought', 'bloom', 'claw', 'dusk',
+  'fall', 'fire', 'frost', 'gate', 'glade', 'hollow', 'hunt', 'keep', 'lord', 'mist',
+  'oath', 'path', 'pride', 'rise', 'rune', 'shadow', 'shell', 'sigil', 'spire', 'star',
+  'trace', 'wake', 'weave', 'whisper', 'wild', 'wind', 'winter', 'wraith', 'a', 'en', 'ir', 'us',
 ];
 
-const species = [];
+function* namePool(rngLocal) {
+  const singles = LORE_WORDS.slice().sort(() => rngLocal() - 0.5);
+  for (const w of singles) {
+    const n = uniqueName(w, rngLocal);
+    if (n) yield n;
+  }
+  const pre = PREFIXES.slice().sort(() => rngLocal() - 0.5);
+  const suf = SUFFIXES.slice().sort(() => rngLocal() - 0.5);
+  // Pasangan unik: tiap token dipakai paling banyak sekali di seluruh Dex.
+  for (let i = 0; i < pre.length; i++) {
+    for (let j = 0; j < suf.length; j++) {
+      const a = pre[(i + j * 7) % pre.length];
+      const b = suf[(j + i * 5) % suf.length];
+      if (a.toLowerCase() === b.toLowerCase()) continue;
+      const base = rngLocal() > 0.78 ? `${a} ${b}` : `${a}${b}`;
+      const n = uniqueName(base, rngLocal);
+      if (n) yield n;
+    }
+  }
+}
 
 function addSpecies(cfg, id) {
   const localRng = rngFactory(SEED + id * 7919);
   const pickR = (arr) => arr[Math.floor(localRng() * arr.length)];
-  const name = uniqueName(cfg.name, id);
+  const name = cfg.name;
   const slug = name.toLowerCase().replace(/[^a-z0-9]+/g, '-');
   const baseStats = statsFor(cfg.stage || 3, cfg.types, cfg.form, cfg.size, cfg.category);
   const { iv, ev } = ivEvFor(localRng, cfg.category);
   const effectiveStats = calcEffectiveStats(baseStats, iv, ev, 50);
-  const recipe = makeRecipe(localRng, cfg.form, cfg.size, cfg.types[0], cfg.silhouette);
-  if (cfg.category === 'Legendary' || cfg.category === 'Mythic') { recipe.horns = 3; recipe.crest = true; recipe.glow = true; }
-  const regionId = cfg.region || REGIONS[(id * 5 + Math.floor(id / 13)) % REGIONS.length].id;
+  const recipe = makeRecipe(localRng, cfg.form, cfg.size, cfg.types[0], cfg.silhouette, cfg.category);
+  if (cfg.category === 'Legendary' || cfg.category === 'Mythic' || cfg.category === 'Pencipta') {
+    recipe.horns = 3; recipe.crest = true; recipe.glow = true;
+  }
+  const regionPool = localRng() < 0.68 ? OPEN_REGIONS : REGIONS.filter((r) => !r.open);
+  const regionId = cfg.region || regionPool[id % regionPool.length].id;
   const region = REGIONS.find((r) => r.id === regionId);
-  const equipment = getSpeciesEquipment(id, cfg.form, cfg.size);
   const bst = Object.values(baseStats).reduce((a, b) => a + b, 0);
-  return {
+  const sp = {
     id, name, slug, category: cfg.category,
+    catchable: cfg.category !== 'Pencipta',
+    creator: cfg.creator || null,
     form: cfg.form, size: cfg.size,
     types: cfg.types,
     region: region.id,
@@ -258,7 +361,7 @@ function addSpecies(cfg, id) {
     regionOpen: region.open,
     stage: cfg.stage || (cfg.category === 'Normal' ? (localRng() > 0.55 ? 3 : localRng() > 0.5 ? 2 : 1) : 3),
     baseStats, iv, ev, level: 50, effectiveStats, bst,
-    abilities: [cfg.ability || pickR(ABILITIES[cfg.types[0]]), pickR(ABILITIES[cfg.types[1] || cfg.types[0]])],
+    abilities: cfg.category === 'Pencipta' ? ['Kodrat Pencipta', 'Keabadian'] : [cfg.ability || pickR(ABILITIES[cfg.types[0]]), pickR(ABILITIES[cfg.types[1] || cfg.types[0]])],
     hiddenAbility: pickR(ABILITIES[cfg.types[0]]),
     height: Number(((cfg.size === 'expo' ? 2.2 : 0.35) + localRng() * (cfg.size === 'expo' ? 4.8 : 0.65)).toFixed(2)),
     weight: Number(((cfg.size === 'expo' ? 180 : 3) + localRng() * (cfg.size === 'expo' ? 760 : 22)).toFixed(1)),
@@ -266,14 +369,15 @@ function addSpecies(cfg, id) {
     recipe,
     moves: makeMoves(localRng, cfg.types, cfg.category === 'Legendary' || cfg.category === 'Mythic' ? 3 : (cfg.stage || 2)),
     evolution: cfg.evolution ? { to: cfg.evolution, name: curated[cfg.evolution - 1].name } : null,
-    equipment,
-    dexEntry: dexEntry(name, cfg.types, cfg.form, cfg.size, localRng),
+    equipment: [],
+    dexEntry: cfg.category === 'Pencipta' ? cfg.dexEntry : dexEntry(name, cfg.types, cfg.form, cfg.size, localRng),
   };
+  if (cfg.creator === 'sphere') { sp.height = 12.0; sp.weight = 0; sp.palette = { primary: '#ffffff', secondary: '#e8f2ff', highlight: '#ffffff', mid: '#e6eeff', shade: '#b9c8e0', outline: '#dbe7ff', eye: '#ffffff' }; }
+  if (cfg.creator === 'cube') { sp.height = 12.0; sp.weight = 0; sp.palette = { primary: '#14141c', secondary: '#3a1220', highlight: '#3c3c52', mid: '#111119', shade: '#05050a', outline: '#ff3b5c', eye: '#ff3b5c' }; }
+  return sp;
 }
 
-// Kurasi region untuk 24 spesies utama: semua di 3 area yang terbuka.
-const OPEN_ROTATION = ['sumatra', 'jawa', 'kalimantan'];
-curated.forEach((cfg, i) => { cfg.region = OPEN_ROTATION[i % 3]; });
+const species = [];
 curated.forEach((cfg, i) => species.push(addSpecies(cfg, i + 1)));
 
 const TYPE_PAIRS = [];
@@ -281,48 +385,75 @@ for (const a of TYPES) {
   TYPE_PAIRS.push([a]);
   for (const b of TYPES) if (a !== b) TYPE_PAIRS.push([a, b]);
 }
-
+const gen = namePool(rand);
 let id = curated.length + 1;
 while (species.length < TOTAL) {
   const pair = TYPE_PAIRS[(id * 37 + Math.floor(id / 19)) % TYPE_PAIRS.length];
   const form = EQUIP_TYPES[id % 3];
   const size = SIZES[(id + Math.floor(id / 7)) % 2];
   const stage = [1, 2, 3][id % 3];
-  const name = uniqueName(pick(SYLLABLE_A) + pick(SYLLABLE_B) + (id % 4 === 0 ? pick(SYLLABLE_C) : ''), id);
+  const name = gen.next().value;
+  if (!name) throw new Error(`Kosakata nama habis di #${id}`);
   species.push(addSpecies({ name, types: pair, form, size, category: 'Normal', stage }, id));
   id++;
 }
 
-const uniqueCatalog = Object.entries(UNIQUE_EQUIPMENT).map(([sid, u]) => {
+// 2 Legendary Pencipta: Bola Putih & Kotak Hitam — tidak dapat ditangkap, hanya cerita quest.
+const creators = [
+  {
+    name: 'Alba Sphaera', creator: 'sphere', types: ['Normal'], form: 'astral', size: 'expo',
+    category: 'Pencipta', region: 'sumatra', silhouette: 'orb',
+    dexEntry: 'Alba Sphaera, Bola Putih yang melayang di atas segala hutan. Ia meniupkan cahaya pertama ke dalam tanah sehingga mahluk Monsekai mulai bernapas. Tak ada bola yang mampu menangkapnya; ia hanya berbicara kepada mereka yang menyelesaikan ujian qurun.',
+  },
+  {
+    name: 'Ater Cubus', creator: 'cube', types: ['Dark'], form: 'astral', size: 'expo',
+    category: 'Pencipta', region: 'kalimantan-barat', silhouette: 'orb',
+    dexEntry: 'Ater Cubus, Kotak Hitam yang diam di tepi jurang waktu. Dari sisinya yang berukir lahir bayang, batas, dan takdir setiap makhluk. Ia bukan musuh maupun hadiah, melainkan saksi yang menilai apakah sang penjelajah layak membuka wilayah berikutnya.',
+  },
+];
+for (const c of creators) species.push(addSpecies(c, species.length + 1));
+
+// Pasang equipment sesuai spesies (2 slot dasar +_unique untuk sebagian Legendary/Mythic).
+for (const sp of species) sp.equipment = getSpeciesEquipment(sp);
+
+const uniqueCatalog = [];
+for (const [sid, list] of Object.entries(UNIQUE_EQUIPMENT)) {
   const owner = species[Number(sid) - 1];
-  return {
+  for (const u of list) uniqueCatalog.push({
     ...u, slot: 'unik', type: owner.form, size: owner.size,
-    ownerId: Number(sid), owner: owner.name,
-  };
-});
+    rank: RARITY_META[u.rarity].rank, aura: RARITY_META[u.rarity].aura,
+    ownerId: owner.id, owner: owner.name, unique: true,
+  });
+}
 
 const payload = {
   meta: {
     name: 'Monsedex',
-    version: '0.2.0',
+    version: '0.3.0',
     seed: SEED,
     count: species.length,
+    catchableCount: species.filter((s) => s.catchable).length,
     types: TYPES,
     equipTypes: EQUIP_TYPES,
     sizes: SIZES,
     regions: REGIONS,
+    auras: AURA_META,
     legendaryCount: species.filter((s) => s.category === 'Legendary').length,
     mythicCount: species.filter((s) => s.category === 'Mythic').length,
+    creatorCount: species.filter((s) => s.category === 'Pencipta').length,
     baseEquipmentCount: EQUIPMENT_CATALOG.length,
     uniqueEquipmentCount: uniqueCatalog.length,
     generatedAt: new Date().toISOString(),
   },
+  auras: AURA_META,
+  items: ITEMS,
   equipmentCatalog: [...EQUIPMENT_CATALOG, ...uniqueCatalog],
   species,
 };
 
 mkdirSync(resolve(OUT, '..'), { recursive: true });
 writeFileSync(OUT, JSON.stringify(payload));
-console.log(`[dex] ${species.length} Monsekai -> ${OUT}`);
-console.log(`[dex] Equipment dasar: ${EQUIPMENT_CATALOG.length} (6 kepala + 6 badan), unik: ${uniqueCatalog.length}`);
-console.log(`[dex] Region terbuka: ${REGIONS.filter((r) => r.open).map((r) => r.name).join(', ')}`);
+console.log(`[dex] ${species.length} Monsekai (${payload.meta.catchableCount} dapat ditangkap) -> ${OUT}`);
+console.log(`[dex] Legendary: ${payload.meta.legendaryCount}, Mythic: ${payload.meta.mythicCount}, Pencipta: ${payload.meta.creatorCount}`);
+console.log(`[dex] Equipment dasar: ${EQUIPMENT_CATALOG.length}, unik: ${uniqueCatalog.length}, item: ${ITEMS.length}`);
+console.log(`[dex] Area terbuka: ${OPEN_REGIONS.map((r) => r.name).join(', ')}`);
