@@ -293,9 +293,13 @@ while (species.length < TOTAL) {
   id++;
 }
 
-const uniqueCatalog = Object.entries(UNIQUE_EQUIPMENT).map(([sid, u]) => ({
-  ...u, slot: 'unik', ownerId: Number(sid), owner: species[Number(sid) - 1]?.name,
-}));
+const uniqueCatalog = Object.entries(UNIQUE_EQUIPMENT).map(([sid, u]) => {
+  const owner = species[Number(sid) - 1];
+  return {
+    ...u, slot: 'unik', type: owner.form, size: owner.size,
+    ownerId: Number(sid), owner: owner.name,
+  };
+});
 
 const payload = {
   meta: {

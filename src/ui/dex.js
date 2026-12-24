@@ -69,7 +69,7 @@ export function initApp(dex) {
         ${badge}<span class="card-id">#${String(s.id).padStart(4, '0')}</span>
         <canvas data-id="${s.id}" width="120" height="120"></canvas>
         <div class="card-name">${esc(s.name)}</div>
-        <div class="card-meta">${TYPE_META_EQ[s.form].icon} ${TYPE_META_EQ[s.form].label} · ${SIZE_META[s.size].label} · ${s.regionName}</div>
+        <div class="card-meta">${TYPE_META_EQ[s.form]?.icon || '•'} ${TYPE_META_EQ[s.form]?.label || s.form} · ${SIZE_META[s.size]?.label || s.size} · ${s.regionName}</div>
         <div class="chips">${s.types.map(typeChip).join('')}</div>`;
       card.addEventListener('click', () => openDetail(s));
       frag.append(card);
@@ -178,8 +178,8 @@ export function initApp(dex) {
       <div class="panel">
         <h3>Identitas</h3>
         <div class="kv">
-          <span>Bentuk: <b>${TYPE_META_EQ[sp.form].icon} ${TYPE_META_EQ[sp.form].label}</b></span>
-          <span>Ukuran: <b>${SIZE_META[sp.size].label}</b></span>
+          <span>Bentuk: <b>${TYPE_META_EQ[sp.form]?.icon || '•'} ${TYPE_META_EQ[sp.form]?.label || sp.form}</b></span>
+          <span>Ukuran: <b>${SIZE_META[sp.size]?.label || sp.size}</b></span>
           <span>Region: <b>${sp.regionName} ${sp.regionOpen ? '●' : '🔒'}</b></span>
           <span>Level: <b>${sp.level}</b></span>
           <span>Tinggi: <b>${sp.height} m</b></span>
@@ -199,7 +199,7 @@ export function initApp(dex) {
       </div>
       <div class="panel">
         <h3>Equipment · Total +${totalBonus}% Damage Skill</h3>
-        <p class="section-note" style="margin-bottom:8px">Slot <b>Kepala</b> & <b>Badan</b> mengikuti tipe tubuh (${TYPE_META_EQ[sp.form].label}) dan ukuran (${SIZE_META[sp.size].label}). Efek: +5–10% damage skill sesuai rarity.</p>
+        <p class="section-note" style="margin-bottom:8px">Slot <b>Kepala</b> & <b>Badan</b> mengikuti tipe tubuh (${TYPE_META_EQ[sp.form]?.label || sp.form}) dan ukuran (${SIZE_META[sp.size]?.label || sp.size}). Efek: +5–10% damage skill sesuai rarity.</p>
         <div class="equip-list" id="equip-list">${sp.equipment.map(equipHtml).join('')}</div>
         <div class="roll-bar">
           <span class="ball-count">◉ Bola Elemen: <b id="ball-count">${balls}</b></span>
@@ -364,7 +364,7 @@ export function initApp(dex) {
       grid.innerHTML = items.map((g) => `
         <div class="gear-card" style="border-color:${RARITY_META[g.rarity].color}">
           <h4 style="color:${RARITY_META[g.rarity].color}">${esc(g.name)}</h4>
-          <div class="gear-sub">${g.unique ? '★ EQUIPMENT UNIK' : g.slot.toUpperCase()} · ${TYPE_META_EQ[g.type].label} ${SIZE_META[g.size].label} · ${RARITY_META[g.rarity].stars}★ ${g.rarity}${g.owner ? ' · ' + esc(g.owner) : ''}</div>
+          <div class="gear-sub">${g.unique ? '★ EQUIPMENT UNIK' : g.slot.toUpperCase()} · ${TYPE_META_EQ[g.type]?.label || 'Unik'} ${SIZE_META[g.size]?.label || '—'} · ${RARITY_META[g.rarity]?.stars || '?'}★ ${g.rarity}${g.owner ? ' · ' + esc(g.owner) : ''}</div>
           <div class="gear-sub">${esc(g.effect)}</div>
           <div class="gear-stats"><span>+${g.bonus}% Damage Skill</span></div>
         </div>`).join('');
