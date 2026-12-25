@@ -177,11 +177,13 @@
     <div class="battle-overlay" id="battle-overlay" hidden>
       <div class="battle-top">
         <div id="battle-enemy-bar"></div>
-        <div id="battle-ally-bar"></div>
+        <div class="battle-top-right">
+          <div id="battle-ally-bar"></div>
+          <button class="mode-btn attack battle-save-btn" id="battle-save">💾 Save</button>
+        </div>
       </div>
       <canvas id="battle-canvas"></canvas>
       <div class="battle-bottom">
-        <div style="display:flex;justify-content:flex-end;margin-bottom:6px"><button class="mode-btn attack" id="battle-save">💾 Save (10 slot)</button></div>
         <div class="battle-log" id="battle-log"></div>
         <div class="battle-menu" id="battle-menu"></div>
       </div>

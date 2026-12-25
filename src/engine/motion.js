@@ -183,19 +183,20 @@ export class AttackFX {
     const s = this.state();
     if (s.impact > 0 && !this.fired) {
       this.fired = true;
-      particles.burst(origin.x, origin.y - 18, this.color, 48, 1.35);
-      particles.burst(origin.x, origin.y - 18, '#ffffff', 18, 0.85);
+      // Ringan agar FPS tetap stabil di perangkat menengah
+      particles.burst(origin.x, origin.y - 18, this.color, 14, 0.9);
+      particles.burst(origin.x, origin.y - 18, '#ffffff', 6, 0.55);
     }
-    if (this.t >= 0.85) this.active = false;
+    if (this.t >= 0.42) this.active = false;
     return s;
   }
 
   state() {
     const t = this.t;
-    const charge = t < 0.2 ? t / 0.2 : t < 0.34 ? 1 - (t - 0.2) / 0.14 : 0;
-    const lunge = t < 0.2 ? -0.35 * (t / 0.2) : t < 0.34 ? (t - 0.2) / 0.14 : t < 0.5 ? 1 - (t - 0.34) / 0.16 : 0;
-    const impact = t >= 0.32 && t < 0.72 ? Math.sin(((t - 0.32) / 0.4) * Math.PI) : 0;
-    const shake = impact * 9;
+    const charge = t < 0.09 ? t / 0.09 : t < 0.16 ? 1 - (t - 0.09) / 0.07 : 0;
+    const lunge = t < 0.09 ? -0.25 * (t / 0.09) : t < 0.2 ? (t - 0.09) / 0.11 : t < 0.3 ? 1 - (t - 0.2) / 0.1 : 0;
+    const impact = t >= 0.18 && t < 0.36 ? Math.sin(((t - 0.18) / 0.18) * Math.PI) : 0;
+    const shake = impact * 4.5;
     return { charge: clamp(charge, 0, 1), lunge: clamp(lunge, -0.4, 1), impact, shake };
   }
 }

@@ -1,10 +1,14 @@
 // Overworld GBA-style 32px tile: desa, rumah, rute & hutan dengan kamera, NPC,
 // quest, rumput liar, pertarungan, dan menu yang bisa dipanggil kapan saja.
+// Optimasi render: texture atlas (tile disusun sekali) + batch draw WebGL2 (GPU)
+// dengan fallback Canvas2D atlas (tanpa redraw prosedural per-tile per-frame).
 import { TS, TILE, tileInfo, drawTile } from './tiles.js';
 import { getMap, dirDelta } from './maps.js';
 import { state, STARTER_IDS, advanceQuest, healAll, movePlayerTo } from './state.js';
 import { questSummary } from './quests.js';
 import { renderThumbnail } from '../engine/renderer.js';
+import { createGLBatch } from '../engine/webgl.js';
+import { buildTileAtlas, getTileRect } from '../engine/atlas.js';
 
 const $ = (s) => document.querySelector(s);
 const KEYMAP = { ArrowUp: 'up', ArrowDown: 'down', ArrowLeft: 'left', ArrowRight: 'right', w: 'up', s: 'down', a: 'left', d: 'right' };
@@ -12,7 +16,14 @@ const STEP_TIME = 0.135;
 
 export function initOverworld({ battle, saveMenu, partyBag }) {
   const canvas = $('#ow-canvas');
-  const ctx = canvas.getContext('2d');
+  // WebGL2 batch renderer (GPU). Fallback ke Canvas2D + atlas bila tidak tersedia.
+  const glr = createGLBatch(canvas);
+  if (document.documentElement) document.documentElement.dataset.renderer = glr ? 'webgl2' : 'canvas2d';
+  const ctx = glr ? null : canvas.getContext('2d');
+  // Overlay 2D offscreen untuk entitas (pemain/NPC/marker) saat mode WebGL.
+  const entCanvas = (typeof document !== 'undefined') ? document.createElement('canvas') : null;
+  const entCtx = entCanvas ? entCanvas.getContext('2d') : null;
+  let entTex = null;
   const dlg = $('#ow-dialogue');
   const starter = $('#starter-modal');
   let W = 640, H = 400, dpr = 1;
@@ -22,6 +33,25 @@ export function initOverworld({ battle, saveMenu, partyBag }) {
   let dialogueQueue = [], dialogueCb = null, dialogueOpen = false;
   let input = { up: false, down: false, left: false, right: false };
   let active = false;
+  // Referensi desain karakter (opsional). Jika file ada, dipakai sebagai sprite pemain.
+  const playerImg = (typeof Image !== 'undefined') ? new Image() : null;
+  let playerImgOk = false;
+  if (playerImg) {
+    playerImg.onload = () => { playerImgOk = playerImg.naturalWidth > 0; };
+    playerImg.onerror = () => { playerImgOk = false; };
+    playerImg.src = 'assets/sprites/character-ref-rawpixel.jpg';
+  }
+
+  // ---- Texture atlas (dibangun sekali, dipakai semua frame) ----
+  // Kumpulkan semua char tile yang dipakai peta + ground fallback.
+  const ALL_TILE_CHARS = Object.keys(TILE);
+  const tileAtlas = buildTileAtlas(ALL_TILE_CHARS, 4);
+  const atlasImg = tileAtlas.canvas; // OffscreenCanvas/Canvas (sumber texture)
+  let atlasTex = null; // WebGL texture
+  function ensureAtlasTexture() {
+    if (!glr || atlasTex) return;
+    atlasTex = glr.createTexture(atlasImg);
+  }
 
   function resize() {
     dpr = Math.min(2, window.devicePixelRatio || 1);
@@ -29,8 +59,16 @@ export function initOverworld({ battle, saveMenu, partyBag }) {
     H = canvas.clientHeight || window.innerHeight || 400;
     const nw = Math.round(W * dpr), nh = Math.round(H * dpr);
     if (canvas.width !== nw || canvas.height !== nh) { canvas.width = nw; canvas.height = nh; }
-    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-    ctx.imageSmoothingEnabled = true;
+    if (ctx) {
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      ctx.imageSmoothingEnabled = true;
+    } else if (glr) {
+      glr.resize(W, H, dpr);
+    }
+    if (entCanvas) {
+      if (entCanvas.width !== nw || entCanvas.height !== nh) { entCanvas.width = nw; entCanvas.height = nh; }
+      if (entCtx) { entCtx.setTransform(dpr, 0, 0, dpr, 0, 0); entCtx.imageSmoothingEnabled = true; }
+    }
   }
   window.addEventListener('resize', resize);
   resize();
@@ -289,67 +327,80 @@ export function initOverworld({ battle, saveMenu, partyBag }) {
   });
 
   // ---------------- Render ----------------
-  function drawTrainer(cx, cy, dir, walk) {
+  function drawTrainer(c, cx, cy, dir, walk) {
     const bob = walk ? Math.sin(time * 18) * 2 : Math.sin(time * 2.5) * 1;
-    ctx.save();
-    ctx.translate(cx, cy + bob);
-    const sh = ctx.createRadialGradient(0, 12, 1, 0, 12, 14);
+    c.save();
+    c.translate(cx, cy + bob);
+    const sh = c.createRadialGradient(0, 12, 1, 0, 12, 14);
     sh.addColorStop(0, 'rgba(0,0,0,0.48)'); sh.addColorStop(1, 'rgba(0,0,0,0)');
-    ctx.fillStyle = sh;
-    ctx.beginPath(); ctx.ellipse(0, 12, 13, 5, 0, 0, Math.PI * 2); ctx.fill();
-    // Kaki & badan dengan volume cahaya
-    ctx.fillStyle = '#24334e'; ctx.fillRect(-8, 2, 6, 11); ctx.fillRect(2, 2, 6, 11);
-    const coat = ctx.createLinearGradient(-11, -16, 11, 6);
-    coat.addColorStop(0, '#4a90d4'); coat.addColorStop(0.55, '#2a68a8'); coat.addColorStop(1, '#173c68');
-    ctx.fillStyle = coat;
-    ctx.beginPath(); ctx.roundRect(-11, -16, 22, 22, 5); ctx.fill();
-    ctx.fillStyle = 'rgba(255,255,255,0.18)'; ctx.fillRect(-10, -15, 3, 19);
-    ctx.fillStyle = '#ffcf5c'; ctx.fillRect(-11, -5, 22, 3);
-    // Kepala + topi penjelajah
-    const face = ctx.createRadialGradient(-3, -25, 1, 0, -22, 10);
-    face.addColorStop(0, '#ffe0bc'); face.addColorStop(1, '#d9a679');
-    ctx.fillStyle = face;
-    ctx.beginPath(); ctx.arc(0, -22, 9, 0, Math.PI * 2); ctx.fill();
-    const hat = ctx.createLinearGradient(-10, -34, 10, -24);
-    hat.addColorStop(0, '#d96d85'); hat.addColorStop(1, '#903348');
-    ctx.fillStyle = hat;
-    ctx.beginPath(); ctx.arc(0, -25, 10, Math.PI, Math.PI * 2); ctx.fill();
-    ctx.fillStyle = '#e57890'; ctx.fillRect(-14, -26, 28, 3);
-    ctx.fillStyle = 'rgba(0,0,0,0.22)'; ctx.fillRect(-14, -24, 28, 1.5);
-    if (dir !== 'up') {
-      ctx.fillStyle = '#1d2638';
-      const ex = dir === 'left' ? -3 : dir === 'right' ? 3 : 0;
-      ctx.fillRect(-5 + ex, -22, 2.5, 3); ctx.fillRect(2.5 + ex, -22, 2.5, 3);
+    c.fillStyle = sh;
+    c.beginPath(); c.ellipse(0, 12, 13, 5, 0, 0, Math.PI * 2); c.fill();
+
+    // Jika ada referensi gambar karakter (assets/sprites/character-ref-rawpixel.jpg), pakai itu.
+    if (playerImgOk) {
+      const h = 40, w = Math.max(20, Math.round(h * (playerImg.naturalWidth / Math.max(1, playerImg.naturalHeight))));
+      c.imageSmoothingEnabled = true;
+      c.save();
+      if (dir === 'left') { c.scale(-1, 1); c.drawImage(playerImg, -w / 2, -28, w, h); }
+      else c.drawImage(playerImg, -w / 2, -28, w, h);
+      c.restore();
+      c.imageSmoothingEnabled = true;
+      c.restore();
+      return;
     }
-    if (dir === 'up') { ctx.fillStyle = '#8c5b32'; ctx.beginPath(); ctx.roundRect(-8, -14, 16, 14, 4); ctx.fill(); }
-    ctx.restore();
+
+    // Fallback: karakter prosedural bervolume
+    c.fillStyle = '#24334e'; c.fillRect(-8, 2, 6, 11); c.fillRect(2, 2, 6, 11);
+    const coat = c.createLinearGradient(-11, -16, 11, 6);
+    coat.addColorStop(0, '#4a90d4'); coat.addColorStop(0.55, '#2a68a8'); coat.addColorStop(1, '#173c68');
+    c.fillStyle = coat;
+    c.beginPath(); c.roundRect(-11, -16, 22, 22, 5); c.fill();
+    c.fillStyle = 'rgba(255,255,255,0.18)'; c.fillRect(-10, -15, 3, 19);
+    c.fillStyle = '#ffcf5c'; c.fillRect(-11, -5, 22, 3);
+    const face = c.createRadialGradient(-3, -25, 1, 0, -22, 10);
+    face.addColorStop(0, '#ffe0bc'); face.addColorStop(1, '#d9a679');
+    c.fillStyle = face;
+    c.beginPath(); c.arc(0, -22, 9, 0, Math.PI * 2); c.fill();
+    const hat = c.createLinearGradient(-10, -34, 10, -24);
+    hat.addColorStop(0, '#d96d85'); hat.addColorStop(1, '#903348');
+    c.fillStyle = hat;
+    c.beginPath(); c.arc(0, -25, 10, Math.PI, Math.PI * 2); c.fill();
+    c.fillStyle = '#e57890'; c.fillRect(-14, -26, 28, 3);
+    c.fillStyle = 'rgba(0,0,0,0.22)'; c.fillRect(-14, -24, 28, 1.5);
+    if (dir !== 'up') {
+      c.fillStyle = '#1d2638';
+      const ex = dir === 'left' ? -3 : dir === 'right' ? 3 : 0;
+      c.fillRect(-5 + ex, -22, 2.5, 3); c.fillRect(2.5 + ex, -22, 2.5, 3);
+    }
+    if (dir === 'up') { c.fillStyle = '#8c5b32'; c.beginPath(); c.roundRect(-8, -14, 16, 14, 4); c.fill(); }
+    c.restore();
   }
 
-  function drawNpc(n, cx, cy) {
+  function drawNpc(c, n, cx, cy) {
     const bob = Math.sin(time * 2.2 + n.x) * 1.2;
-    ctx.save();
-    ctx.translate(cx, cy + bob);
-    const sh = ctx.createRadialGradient(0, 12, 1, 0, 12, 13);
+    c.save();
+    c.translate(cx, cy + bob);
+    const sh = c.createRadialGradient(0, 12, 1, 0, 12, 13);
     sh.addColorStop(0, 'rgba(0,0,0,0.45)'); sh.addColorStop(1, 'rgba(0,0,0,0)');
-    ctx.fillStyle = sh;
-    ctx.beginPath(); ctx.ellipse(0, 12, 12, 5, 0, 0, Math.PI * 2); ctx.fill();
-    ctx.fillStyle = '#30405c'; ctx.fillRect(-7, 3, 5, 10); ctx.fillRect(2, 3, 5, 10);
-    const g = ctx.createLinearGradient(-10, -18, 10, 12);
+    c.fillStyle = sh;
+    c.beginPath(); c.ellipse(0, 12, 12, 5, 0, 0, Math.PI * 2); c.fill();
+    c.fillStyle = '#30405c'; c.fillRect(-7, 3, 5, 10); c.fillRect(2, 3, 5, 10);
+    const g = c.createLinearGradient(-10, -18, 10, 12);
     g.addColorStop(0, n.sprite); g.addColorStop(0.55, n.sprite); g.addColorStop(1, '#33425f');
-    ctx.fillStyle = g;
-    ctx.beginPath(); ctx.moveTo(-10, 12); ctx.lineTo(-8, -14); ctx.lineTo(8, -14); ctx.lineTo(10, 12); ctx.closePath(); ctx.fill();
-    ctx.fillStyle = 'rgba(255,255,255,0.16)'; ctx.fillRect(-8, -13, 2.5, 24);
-    const face = ctx.createRadialGradient(-3, -24, 1, 0, -21, 9);
+    c.fillStyle = g;
+    c.beginPath(); c.moveTo(-10, 12); c.lineTo(-8, -14); c.lineTo(8, -14); c.lineTo(10, 12); c.closePath(); c.fill();
+    c.fillStyle = 'rgba(255,255,255,0.16)'; c.fillRect(-8, -13, 2.5, 24);
+    const face = c.createRadialGradient(-3, -24, 1, 0, -21, 9);
     face.addColorStop(0, '#ffe0bc'); face.addColorStop(1, '#d5a57e');
-    ctx.fillStyle = face;
-    ctx.beginPath(); ctx.arc(0, -21, 8.5, 0, Math.PI * 2); ctx.fill();
-    ctx.fillStyle = '#251d26';
-    ctx.beginPath(); ctx.arc(0, -24, 9, Math.PI, Math.PI * 2); ctx.fill();
-    ctx.fillStyle = '#1a2133'; ctx.fillRect(-4, -21, 2.5, 2.5); ctx.fillRect(2, -21, 2.5, 2.5);
+    c.fillStyle = face;
+    c.beginPath(); c.arc(0, -21, 8.5, 0, Math.PI * 2); c.fill();
+    c.fillStyle = '#251d26';
+    c.beginPath(); c.arc(0, -24, 9, Math.PI, Math.PI * 2); c.fill();
+    c.fillStyle = '#1a2133'; c.fillRect(-4, -21, 2.5, 2.5); c.fillRect(2, -21, 2.5, 2.5);
     const mark = n.role === 'quest' ? '❗' : n.role === 'heal' ? '✚' : n.role === 'creator' ? '✦' : '💬';
-    ctx.font = 'bold 14px system-ui'; ctx.textAlign = 'center';
-    ctx.fillStyle = '#ffcf5c'; ctx.fillText(mark, 0, -36 + Math.sin(time * 4 + n.x) * 2);
-    ctx.restore();
+    c.font = 'bold 14px system-ui'; c.textAlign = 'center';
+    c.fillStyle = '#ffcf5c'; c.fillText(mark, 0, -36 + Math.sin(time * 4 + n.x) * 2);
+    c.restore();
   }
 
   function frame(now) {
@@ -383,39 +434,94 @@ export function initOverworld({ battle, saveMenu, partyBag }) {
 
       // Latar alam berlanjut mulus di luar batas peta
       const ground = map.indoor ? 'f' : '.';
-      ctx.fillStyle = map.indoor ? '#8b6442' : '#377447';
-      ctx.fillRect(0, 0, W, H);
       const viewTS = TS * zoom;
       const wx0 = Math.floor(camX / viewTS) - 1, wx1 = Math.ceil((camX + W) / viewTS) + 1;
       const wy0 = Math.floor(camY / viewTS) - 1, wy1 = Math.ceil((camY + H) / viewTS) + 1;
-
-      // Satu transformasi kamera untuk terrain, rintangan, NPC & pemain
-      ctx.save();
-      ctx.translate(-camX, -camY);
-      ctx.scale(zoom, zoom);
-      for (let y = wy0; y <= wy1; y++) for (let x = wx0; x <= wx1; x++) {
-        const inside = y >= 0 && y < rows && x >= 0 && x < cols;
-        const ch = inside ? map.grid[y][x] : ground;
-        if (ch !== 'T' && ch !== 'R') drawTile(ctx, ch, x, y, time);
-      }
       const playerRow = Math.floor(py / TS);
-      for (let y = wy0; y <= wy1; y++) {
-        if (y >= 0 && y < rows) {
+
+      if (glr) {
+        // === GPU WebGL2: atlas + batching (1 draw call untuk seluruh terrain) ===
+        ensureAtlasTexture();
+        glr.begin(W, H, dpr);
+        glr.clear(map.indoor ? 0.545 : 0.216, map.indoor ? 0.392 : 0.455, map.indoor ? 0.259 : 0.278, 1);
+        const V = viewTS;
+        // 1) Ground & terrain non-overhead (batch tunggal)
+        for (let y = wy0; y <= wy1; y++) for (let x = wx0; x <= wx1; x++) {
+          const inside = y >= 0 && y < rows && x >= 0 && x < cols;
+          const ch = inside ? map.grid[y][x] : ground;
+          if (ch === 'T' || ch === 'R') continue;
+          const r = getTileRect(tileAtlas, ch, time);
+          glr.draw(atlasTex, x * V - camX, y * V - camY, V, V, r.u0, r.v0, r.u1, r.v1);
+        }
+        // 2) Entitas (player/NPC/marker) di overlay 2D offscreen -> 1 tekstur GPU
+        if (entCtx) {
+          const target = entCtx;
+          entCtx.clearRect(0, 0, W, H);
+          entCtx.save();
+          entCtx.translate(-camX, -camY);
+          entCtx.scale(zoom, zoom);
+          for (let y = wy0; y <= wy1; y++) {
+            for (const n of map.npcs) if (n.y === y) drawNpc(target, n, n.x * TS + TS / 2, n.y * TS + TS / 2);
+            if (playerRow === y) drawTrainer(target, px, py, moveDir, moving);
+          }
+          entCtx.restore();
+          if (state.repelSteps > 0) {
+            entCtx.fillStyle = 'rgba(10,22,38,0.75)'; entCtx.fillRect(W / 2 - 75, 10, 150, 22);
+            entCtx.fillStyle = '#8ef0ff'; entCtx.font = 'bold 11px system-ui'; entCtx.textAlign = 'center';
+            entCtx.fillText(`◎ Penghalau: ${state.repelSteps} langkah`, W / 2, 25);
+          }
+          if (!entTex) entTex = glr.createTexture(entCanvas);
+          else glr.updateTexture(entTex, entCanvas);
+          glr.draw(entTex, 0, 0, W, H);
+        }
+        // 3) Overhead (kanopi pohon/atap) di atas entitas -> tetap 1 batch
+        for (let y = wy0; y <= wy1; y++) {
+          if (y < 0 || y >= rows) continue;
           for (let x = Math.max(0, wx0); x <= Math.min(cols - 1, wx1); x++) {
             const ch = map.grid[y][x];
-            if (ch === 'T' || ch === 'R') drawTile(ctx, ch, x, y, time);
+            if (ch !== 'T' && ch !== 'R') continue;
+            const r = getTileRect(tileAtlas, ch, time);
+            glr.draw(atlasTex, x * V - camX, y * V - camY, V, V, r.u0, r.v0, r.u1, r.v1);
           }
         }
-        for (const n of map.npcs) if (n.y === y) drawNpc(n, n.x * TS + TS / 2, n.y * TS + TS / 2);
-        if (playerRow === y) drawTrainer(px, py, moveDir, moving);
+        glr.end();
+      } else {
+        // === Fallback Canvas2D: gambar langsung dari atlas (tanpa redraw prosedural per tile) ===
+        ctx.fillStyle = map.indoor ? '#8b6442' : '#377447';
+        ctx.fillRect(0, 0, W, H);
+        const target = ctx;
+        ctx.save();
+        ctx.translate(-camX, -camY);
+        ctx.scale(zoom, zoom);
+        const V = TS;
+        for (let y = wy0; y <= wy1; y++) for (let x = wx0; x <= wx1; x++) {
+          const inside = y >= 0 && y < rows && x >= 0 && x < cols;
+          const ch = inside ? map.grid[y][x] : ground;
+          if (ch === 'T' || ch === 'R') continue;
+          const r = getTileRect(tileAtlas, ch, time);
+          ctx.drawImage(atlasImg, r.px, r.py, r.w, r.h, x * V, y * V, V, V);
+        }
+        for (let y = wy0; y <= wy1; y++) {
+          if (y >= 0 && y < rows) {
+            for (let x = Math.max(0, wx0); x <= Math.min(cols - 1, wx1); x++) {
+              const ch = map.grid[y][x];
+              if (ch === 'T' || ch === 'R') {
+                const r = getTileRect(tileAtlas, ch, time);
+                ctx.drawImage(atlasImg, r.px, r.py, r.w, r.h, x * V, y * V, V, V);
+              }
+            }
+          }
+          for (const n of map.npcs) if (n.y === y) drawNpc(target, n, n.x * TS + TS / 2, n.y * TS + TS / 2);
+          if (playerRow === y) drawTrainer(target, px, py, moveDir, moving);
+        }
+        ctx.restore();
+        if (state.repelSteps > 0) {
+          ctx.fillStyle = 'rgba(10,22,38,0.75)'; ctx.fillRect(W / 2 - 75, 10, 150, 22);
+          ctx.fillStyle = '#8ef0ff'; ctx.font = 'bold 11px system-ui'; ctx.textAlign = 'center';
+          ctx.fillText(`◎ Penghalau: ${state.repelSteps} langkah`, W / 2, 25);
+        }
       }
-      ctx.restore();
 
-      if (state.repelSteps > 0) {
-        ctx.fillStyle = 'rgba(10,22,38,0.75)'; ctx.fillRect(W / 2 - 75, 10, 150, 22);
-        ctx.fillStyle = '#8ef0ff'; ctx.font = 'bold 11px system-ui'; ctx.textAlign = 'center';
-        ctx.fillText(`◎ Penghalau: ${state.repelSteps} langkah`, W / 2, 25);
-      }
     }
     raf = requestAnimationFrame(frame);
   }

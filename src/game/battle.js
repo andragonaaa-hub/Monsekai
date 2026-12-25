@@ -2,6 +2,8 @@ import { effectiveness, TYPE_META } from '../data/typeChart.js';
 import { ITEMS, ITEM_BY_ID } from '../data/items.js';
 import { recordMasteryUse, masteryBonus, masteryEmblem } from '../data/mastery.js';
 import { renderMonsekai } from '../engine/renderer.js';
+import { getMonStrip, monFrameRect } from '../engine/monAtlas.js';
+import { createGLBatch } from '../engine/webgl.js';
 import { ParticleSystem, AttackFX } from '../engine/motion.js';
 import { makePartyMon, grantXp, useBagItem, moveEmblem } from './party.js';
 import { completeQuest, questReward } from './quests.js';
@@ -10,7 +12,15 @@ export function initBattle(state, dex, { onEnd, onQuestMessage }) {
   const byId = new Map(dex.species.map((s) => [s.id, s]));
   const overlay = document.querySelector('#battle-overlay');
   const canvas = document.querySelector('#battle-canvas');
-  const ctx = canvas.getContext('2d');
+  const glr = createGLBatch(canvas);
+  const ctx = glr ? null : canvas.getContext('2d');
+  // Offscreen helper canvases (GPU mode) and cached battle background
+  const bgCanvas = (typeof document !== 'undefined') ? document.createElement('canvas') : null;
+  const overlayCanvas = (typeof document !== 'undefined') ? document.createElement('canvas') : null;
+  const bgCtx = bgCanvas ? bgCanvas.getContext('2d') : null;
+  const ovCtx = overlayCanvas ? overlayCanvas.getContext('2d') : null;
+  let bgTex = null, overlayTex = null;
+  const stripTex = new WeakMap();
   const logEl = document.querySelector('#battle-log');
   const menuEl = document.querySelector('#battle-menu');
   const enemyBar = document.querySelector('#battle-enemy-bar');
@@ -18,16 +28,41 @@ export function initBattle(state, dex, { onEnd, onQuestMessage }) {
 
   let active = false, ally = null, foe = null, foeSpecies = null, allySpecies = null;
   let busy = false, time = 0, last = performance.now(), raf = 0;
-  let particles = new ParticleSystem(), attackFx = new AttackFX();
+  let particles = new ParticleSystem(120), attackFx = new AttackFX();
   let flash = 0, foeShake = 0, allyShake = 0, ballThrow = 0;
   let W = 420, H = 260;
+
+  function resetFx() {
+    particles = new ParticleSystem(120);
+    attackFx = new AttackFX();
+    flash = 0; foeShake = 0; allyShake = 0; ballThrow = 0; time = 0;
+  }
 
   function resize() {
     const dpr = Math.min(2, window.devicePixelRatio || 1);
     W = canvas.clientWidth || 420; H = canvas.clientHeight || 260;
-    canvas.width = Math.round(W * dpr); canvas.height = Math.round(H * dpr);
-    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-    ctx.imageSmoothingEnabled = false;
+    const nw = Math.round(W * dpr), nh = Math.round(H * dpr);
+    if (canvas.width !== nw || canvas.height !== nh) { canvas.width = nw; canvas.height = nh; }
+    if (ctx) { ctx.setTransform(dpr, 0, 0, dpr, 0, 0); ctx.imageSmoothingEnabled = false; }
+    else if (glr) glr.resize(W, H, dpr);
+    if (bgCanvas) {
+      bgCanvas.width = nw; bgCanvas.height = nh;
+      if (bgCtx) {
+        bgCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
+        const bg = bgCtx.createLinearGradient(0, 0, 0, H);
+        bg.addColorStop(0, '#122a3b'); bg.addColorStop(0.55, '#1c4a44'); bg.addColorStop(1, '#15362e');
+        bgCtx.fillStyle = bg; bgCtx.fillRect(0, 0, W, H);
+        bgCtx.fillStyle = 'rgba(0,0,0,0.16)';
+        bgCtx.beginPath(); bgCtx.ellipse(W * 0.7, H * 0.48, 92, 20, 0, 0, Math.PI * 2); bgCtx.fill();
+        bgCtx.beginPath(); bgCtx.ellipse(W * 0.28, H * 0.76, 100, 22, 0, 0, Math.PI * 2); bgCtx.fill();
+      }
+      bgTex = null;
+    }
+    if (overlayCanvas) {
+      overlayCanvas.width = nw; overlayCanvas.height = nh;
+      if (ovCtx) { ovCtx.setTransform(dpr, 0, 0, dpr, 0, 0); ovCtx.imageSmoothingEnabled = false; }
+      overlayTex = null;
+    }
   }
   window.addEventListener('resize', resize);
 
@@ -58,14 +93,14 @@ export function initBattle(state, dex, { onEnd, onQuestMessage }) {
   }
 
   function showMoves() {
-    menuEl.innerHTML = ally.moves.map((m, i) => {
+    menuEl.innerHTML = '<button class="battle-btn battle-back" data-act="back">← Kembali</button>' + ally.moves.map((m, i) => {
       const em = moveEmblem(m);
       return `<button class="battle-btn move ${em.flameClass}" data-move="${i}">
         <span class="move-flame">${em.flame || '·'}</span>
         <span><b style="color:${TYPE_META[m.type].color}">${m.name}</b>
           <small>${m.type} · ${m.kind === 'status' ? 'Status' : `Pwr ${m.power}`} · PP ${m.pp}/${m.maxPp} · ${em.label}</small></span>
       </button>`;
-    }).join('') + '<button class="battle-btn" data-act="back">← Kembali</button>';
+    }).join('');
     for (const b of menuEl.querySelectorAll('button')) {
       b.onclick = () => {
         if (b.dataset.act === 'back') renderUi();
@@ -76,9 +111,8 @@ export function initBattle(state, dex, { onEnd, onQuestMessage }) {
 
   function showBag() {
     const usable = Object.entries(state.bag).filter(([id, qty]) => qty > 0 && ITEM_BY_ID[id] && ITEM_BY_ID[id].battle);
-    menuEl.innerHTML = usable.map(([id, qty]) => `<button class="battle-btn" data-item="${id}">
-      <span>${ITEM_BY_ID[id].icon} <b>${ITEM_BY_ID[id].name}</b></span><small>×${qty}</small></button>`).join('')
-      + '<button class="battle-btn" data-act="back">← Kembali</button>';
+    menuEl.innerHTML = '<button class="battle-btn battle-back" data-act="back">← Kembali</button>' + usable.map(([id, qty]) => `<button class="battle-btn" data-item="${id}">
+      <span>${ITEM_BY_ID[id].icon} <b>${ITEM_BY_ID[id].name}</b></span><small>×${qty}</small></button>`).join('');
     for (const b of menuEl.querySelectorAll('button')) {
       b.onclick = () => {
         if (b.dataset.act === 'back') renderUi();
@@ -88,9 +122,8 @@ export function initBattle(state, dex, { onEnd, onQuestMessage }) {
   }
 
   function showSwitch() {
-    menuEl.innerHTML = state.party.map((m, i) => `<button class="battle-btn" data-switch="${i}" ${m.hp <= 0 || m === ally ? 'disabled' : ''}>
-      <b>${m.name}</b><small>Lv.${m.level} · HP ${m.hp}/${m.stats.hp}</small></button>`).join('')
-      + '<button class="battle-btn" data-act="back">← Kembali</button>';
+    menuEl.innerHTML = '<button class="battle-btn battle-back" data-act="back">← Kembali</button>' + state.party.map((m, i) => `<button class="battle-btn" data-switch="${i}" ${m.hp <= 0 || m === ally ? 'disabled' : ''}>
+      <b>${m.name}</b><small>Lv.${m.level} · HP ${m.hp}/${m.stats.hp}</small></button>`).join('');
     for (const b of menuEl.querySelectorAll('button')) {
       b.onclick = () => {
         if (b.dataset.act === 'back') renderUi();
@@ -98,7 +131,7 @@ export function initBattle(state, dex, { onEnd, onQuestMessage }) {
           ally = state.party[Number(b.dataset.switch)];
           log(`${ally.name} maju ke arena!`);
           busy = true;
-          setTimeout(() => { busy = false; enemyTurn(); }, 500);
+          setTimeout(() => { busy = false; enemyTurn(); }, 260);
         }
       };
     }
@@ -151,7 +184,7 @@ export function initBattle(state, dex, { onEnd, onQuestMessage }) {
     const allySpe = ally.stats.spe * (1 + (ally._buffSpe || 0) / 100);
     if (foe.stats.spe > allySpe * 1.12) {
       log(`${foe.name} lebih cepat dan menyerang duluan!`);
-      setTimeout(() => enemyTurn(() => executePlayerMove(move, info)), 380);
+      setTimeout(() => { if (active) enemyTurn(() => executePlayerMove(move, info)); }, 220);
     } else executePlayerMove(move, info);
   }
 
@@ -162,6 +195,7 @@ export function initBattle(state, dex, { onEnd, onQuestMessage }) {
     else log(`${ally.name} memakai ${move.name}!`);
     attackFx.trigger(TYPE_META[move.type].color);
     setTimeout(() => {
+      if (!active) return;
       if (move.kind === 'status') {
         const b = masteryBonus(move, 'support');
         ally._buffDef = (ally._buffDef || 0) + b.defend;
@@ -170,16 +204,17 @@ export function initBattle(state, dex, { onEnd, onQuestMessage }) {
       } else {
         const dmg = damage(ally, foe, move, foeSpecies);
         foe.hp = Math.max(0, foe.hp - dmg);
-        foeShake = 12; flash = 1;
-        particles.burst(W * 0.7, H * 0.34, TYPE_META[move.type].color, 22);
+        foeShake = 7; flash = 0.45;
+        particles.burst(W * 0.7, H * 0.34, TYPE_META[move.type].color, 10, 0.8);
         log(`${move.name} mengenai ${foe.name}: ${dmg} damage${effectivenessText(move, foeSpecies)}`);
       }
       renderUi();
       setTimeout(() => {
+        if (!active) return;
         if (foe.hp <= 0) { victory(); return; }
         enemyTurn();
-      }, 650);
-    }, 380);
+      }, 320);
+    }, 180);
   }
 
   function enemyTurn(after = null) {
@@ -189,26 +224,28 @@ export function initBattle(state, dex, { onEnd, onQuestMessage }) {
     const move = foe.moves[Math.floor(Math.random() * foe.moves.length)];
     if (move.kind === 'status') {
       log(`${foe.name} memakai ${move.name}!`);
-      setTimeout(finishTurn, 500);
+      setTimeout(() => { if (active) finishTurn(); }, 260);
       return;
     }
     log(`${foe.name} memakai ${move.name}!`);
     attackFx.trigger(TYPE_META[move.type].color);
     setTimeout(() => {
+      if (!active) return;
       const dmg = damage(foe, ally, move, allySpecies);
       ally.hp = Math.max(0, ally.hp - dmg);
-      allyShake = 12; flash = 0.7;
-      particles.burst(W * 0.3, H * 0.62, TYPE_META[move.type].color, 18);
+      allyShake = 7; flash = 0.35;
+      particles.burst(W * 0.3, H * 0.62, TYPE_META[move.type].color, 8, 0.75);
       log(`${move.name}: ${dmg} damage pada ${ally.name}`);
       renderUi();
       setTimeout(() => {
+        if (!active) return;
         if (ally.hp <= 0) {
           const next = state.party.find((m) => m.hp > 0);
-          if (!next) { log('Seluruh tim pingsan... Kau kembali ke desa.'); setTimeout(() => finish(false, true), 900); }
+          if (!next) { log('Seluruh tim pingsan... Kau kembali ke desa.'); setTimeout(() => { if (active) finish(false, true); }, 700); }
           else { ally = next; log(`${ally.name} maju menggantikan!`); finishTurn(); }
         } else finishTurn();
-      }, 550);
-    }, 420);
+      }, 300);
+    }, 200);
   }
 
   function playerItem(id) {
@@ -218,7 +255,7 @@ export function initBattle(state, dex, { onEnd, onQuestMessage }) {
     const res = useBagItem(state, id, ally);
     log(res.msg);
     renderUi();
-    if (res.ok) { busy = true; setTimeout(() => { busy = false; enemyTurn(); }, 650); }
+    if (res.ok) { busy = true; setTimeout(() => { if (active) { busy = false; enemyTurn(); } }, 320); }
   }
 
   function throwBall(id) {
@@ -227,14 +264,15 @@ export function initBattle(state, dex, { onEnd, onQuestMessage }) {
       log(`${foe.name} adalah Pencipta — tidak dapat ditangkap!`);
       renderUi();
       busy = true;
-      setTimeout(() => { busy = false; enemyTurn(); }, 700);
+      setTimeout(() => { if (active) { busy = false; enemyTurn(); } }, 320);
       return;
     }
     busy = true;
     ballThrow = 1;
     log(`Kau melempar ${item.name}!`);
-    particles.burst(W * 0.7, H * 0.34, '#ffd166', 16);
+    particles.burst(W * 0.7, H * 0.34, '#ffd166', 10, 0.8);
     setTimeout(() => {
+      if (!active) return;
       const rarity = foeSpecies.category;
       const factor = rarity === 'Legendary' ? 0.22 : rarity === 'Mythic' ? 0.32 : rarity === 'Starter' ? 0.5 : 1;
       const hpFactor = 1 - (foe.hp / foe.stats.hp) * 0.72;
@@ -250,13 +288,13 @@ export function initBattle(state, dex, { onEnd, onQuestMessage }) {
         if (!state.dexCaught.includes(foeSpecies.id)) state.dexCaught.push(foeSpecies.id);
         state.quests.counters.caughtWild = (state.quests.counters.caughtWild || 0) + 1;
         log(`✨ ${foe.name} berhasil ditangkap!`);
-        setTimeout(() => finish(true), 900);
+        setTimeout(() => { if (active) finish(true); }, 520);
       } else {
         log(`Oh tidak! ${foe.name} keluar dari bola!`);
-        setTimeout(() => { busy = false; enemyTurn(); }, 700);
+        setTimeout(() => { if (active) { busy = false; enemyTurn(); } }, 320);
       }
       renderUi();
-    }, 700);
+    }, 340);
   }
 
   function victory() {
@@ -265,7 +303,7 @@ export function initBattle(state, dex, { onEnd, onQuestMessage }) {
     const lv = grantXp(ally, xp);
     log(`${foe.name} kalah! ${ally.name} mendapat ${xp} XP${lv ? ` & naik ke Lv.${ally.level}!` : ''}`);
     renderUi();
-    setTimeout(() => finish(true, false, foeSpecies), 1100);
+    setTimeout(() => { if (active) finish(true, false, foeSpecies); }, 650);
   }
 
   function finish(fled, faint = false, defeated = null) {
@@ -275,48 +313,86 @@ export function initBattle(state, dex, { onEnd, onQuestMessage }) {
     if (onEnd) onEnd({ fled, faint, defeated });
   }
 
+  function drawMon(strip, cx, cy, scale, flipX, shake) {
+    const s = scale * Math.min(W / 260, H / 260);
+    const drawW = 260 * s, drawH = 260 * s;
+    const x = cx - 130 * s + (shake > 0 ? (Math.random() - 0.5) * shake : 0);
+    const y = cy - 135.2 * s + (shake > 0 ? (Math.random() - 0.5) * shake : 0);
+    const r = monFrameRect(strip, time);
+    if (glr) {
+      let tex = stripTex.get(strip);
+      if (!tex) { tex = glr.createTexture(strip.canvas); stripTex.set(strip, tex); }
+      glr.draw(tex, x, y, drawW, drawH,
+        flipX ? r.u1 : r.u0, r.v0, flipX ? r.u0 : r.u1, r.v1);
+    } else if (ctx) {
+      ctx.save();
+      const fw = strip.frame;
+      ctx.imageSmoothingEnabled = true;
+      if (flipX) { ctx.translate(x + drawW, y); ctx.scale(-1, 1); }
+      else ctx.translate(x, y);
+      ctx.drawImage(strip.canvas, Math.floor(Math.abs(time) * 2.4) % strip.frames * fw, 0, fw, fw, 0, 0, drawW, drawH);
+      ctx.restore();
+    }
+  }
+
+  function drawOverlay(c) {
+    if (ballThrow > 0) {
+      const bx = W * 0.3 + (W * 0.4) * (1 - ballThrow);
+      const by = H * 0.6 - Math.sin((1 - ballThrow) * Math.PI) * 70 - (H * 0.14) * (1 - ballThrow);
+      c.fillStyle = '#ffd166'; c.beginPath(); c.arc(bx, by, 9, 0, Math.PI * 2); c.fill();
+      c.strokeStyle = '#222'; c.lineWidth = 2; c.beginPath(); c.moveTo(bx - 9, by); c.lineTo(bx + 9, by); c.stroke();
+    }
+    const fx = attackFx.update(0.016, particles, { x: W * 0.5, y: H * 0.5 });
+    particles.update(0.016);
+    particles.draw(c);
+    if (fx.impact > 0.2) { c.fillStyle = `rgba(255,255,255,${fx.impact * 0.1})`; c.fillRect(0, 0, W, H); }
+  }
+
   function frame(now) {
     time += Math.min((now - last) / 1000, 0.05); last = now;
     flash = Math.max(0, flash - time * 0.02);
     foeShake = Math.max(0, foeShake - 0.9);
     allyShake = Math.max(0, allyShake - 0.9);
     ballThrow = Math.max(0, ballThrow - 0.03);
-    ctx.clearRect(0, 0, W, H);
-    // Latar arena bergaya hutan/rumput
-    const bg = ctx.createLinearGradient(0, 0, 0, H);
-    bg.addColorStop(0, '#122a3b'); bg.addColorStop(0.55, '#1c4a44'); bg.addColorStop(1, '#15362e');
-    ctx.fillStyle = bg; ctx.fillRect(0, 0, W, H);
-    ctx.fillStyle = 'rgba(0,0,0,0.16)';
-    ctx.beginPath(); ctx.ellipse(W * 0.7, H * 0.48, 92, 20, 0, 0, Math.PI * 2); ctx.fill();
-    ctx.beginPath(); ctx.ellipse(W * 0.28, H * 0.76, 100, 22, 0, 0, Math.PI * 2); ctx.fill();
 
-    if (foe && foeSpecies) {
-      ctx.save();
-      if (foeShake > 0) ctx.translate((Math.random() - 0.5) * foeShake, (Math.random() - 0.5) * foeShake);
-      renderMonsekai(ctx, foeSpecies, { time, width: W, height: H, offsetX: W * 0.22, offsetY: -H * 0.14, flipX: true }, { scale: 0.62 });
-      ctx.restore();
+    if (glr) {
+      // === GPU WebGL2: latar + sprite dari atlas + partikel (batch) ===
+      glr.begin(W, H, Math.min(2, window.devicePixelRatio || 1));
+      glr.clear(0.07, 0.16, 0.18, 1);
+      if (bgCanvas) {
+        if (!bgTex) bgTex = glr.createTexture(bgCanvas);
+        glr.draw(bgTex, 0, 0, W, H);
+      }
+      if (foe && foeSpecies) drawMon(getMonStrip(foeSpecies), W / 2 + W * 0.22, H * 0.52 - H * 0.14, 0.62, true, foeShake);
+      if (ally) {
+        const allySp = byId.get(ally.speciesId);
+        drawMon(getMonStrip({ ...allySp, equipment: ally.equipment }), W / 2 - W * 0.22, H * 0.52 + H * 0.2, 0.78, false, allyShake);
+      }
+      if (ovCtx) {
+        ovCtx.clearRect(0, 0, W, H);
+        drawOverlay(ovCtx);
+        if (!overlayTex) overlayTex = glr.createTexture(overlayCanvas);
+        else glr.updateTexture(overlayTex, overlayCanvas);
+        glr.draw(overlayTex, 0, 0, W, H);
+      }
+      glr.end();
+    } else if (ctx) {
+      ctx.clearRect(0, 0, W, H);
+      if (bgCanvas) ctx.drawImage(bgCanvas, 0, 0, W, H);
+      if (foe && foeSpecies) drawMon(getMonStrip(foeSpecies), W / 2 + W * 0.22, H * 0.52 - H * 0.14, 0.62, true, foeShake);
+      if (ally) {
+        const allySp = byId.get(ally.speciesId);
+        drawMon(getMonStrip({ ...allySp, equipment: ally.equipment }), W / 2 - W * 0.22, H * 0.52 + H * 0.2, 0.78, false, allyShake);
+      }
+      drawOverlay(ctx);
     }
-    if (ally) {
-      const allySp = byId.get(ally.speciesId);
-      ctx.save();
-      if (allyShake > 0) ctx.translate((Math.random() - 0.5) * allyShake, (Math.random() - 0.5) * allyShake);
-      renderMonsekai(ctx, { ...allySp, equipment: ally.equipment }, { time, width: W, height: H, offsetX: -W * 0.22, offsetY: H * 0.2 }, { scale: 0.78 });
-      ctx.restore();
-    }
-    if (ballThrow > 0) {
-      const bx = W * 0.3 + (W * 0.4) * (1 - ballThrow);
-      const by = H * 0.6 - Math.sin((1 - ballThrow) * Math.PI) * 70 - (H * 0.14) * (1 - ballThrow);
-      ctx.fillStyle = '#ffd166'; ctx.beginPath(); ctx.arc(bx, by, 9, 0, Math.PI * 2); ctx.fill();
-      ctx.strokeStyle = '#222'; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(bx - 9, by); ctx.lineTo(bx + 9, by); ctx.stroke();
-    }
-    const fx = attackFx.update(0.016, particles, { x: W * 0.5, y: H * 0.5 });
-    particles.update(0.016);
-    particles.draw(ctx);
-    if (fx.impact > 0.2) { ctx.fillStyle = `rgba(255,255,255,${fx.impact * 0.16})`; ctx.fillRect(0, 0, W, H); }
     if (active) raf = requestAnimationFrame(frame);
   }
 
   function start(species, level) {
+    // Bersihkan efek battle sebelumnya agar tidak bocor ke encounter baru
+    cancelAnimationFrame(raf);
+    resetFx();
     ally = firstAlive();
     if (!ally) return false;
     allySpecies = byId.get(ally.speciesId);
@@ -325,7 +401,7 @@ export function initBattle(state, dex, { onEnd, onQuestMessage }) {
     foe.equipment = species.equipment;
     foe.stats.hp = Math.round(foe.stats.hp * 1.5);
     foe.hp = foe.stats.hp;
-    active = true; busy = false;
+    active = true; busy = false; last = performance.now();
     if (!state.dexSeen.includes(species.id)) state.dexSeen.push(species.id);
     log(`${species.name} liar muncul!`);
     resize();
@@ -337,6 +413,7 @@ export function initBattle(state, dex, { onEnd, onQuestMessage }) {
 
   function abort() {
     active = false; busy = false;
+    resetFx();
     overlay.hidden = true;
     cancelAnimationFrame(raf);
   }

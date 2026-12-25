@@ -112,22 +112,26 @@ export function drawTile(ctx, ch, x, y, time = 0) {
       break;
     }
     case '"': {
-      drawTile(ctx, '.', x, y, time);
+      // Rumput tinggi: kontras kuning-hijau agar mudah dibedakan dari rumput biasa
+      const g = ctx.createLinearGradient(px, py, px, py + TS);
+      g.addColorStop(0, '#6f9440'); g.addColorStop(1, '#446d2d');
+      rect(ctx, px, py, TS, TS, g);
+      rect(ctx, px, py, TS, 2, 'rgba(240,255,180,0.18)');
       const sway = Math.sin(time * 2.1 + x * 0.7 + y * 0.4) * 2;
       for (let i = 0; i < 9; i++) {
         const bx = px + 2 + i * 3.3;
         const h = 13 + hash(x, y, 20 + i) * 13;
         const tip = bx + sway * (0.35 + (i % 3) * 0.15);
         const bg = ctx.createLinearGradient(bx, py + TS, tip, py + TS - h);
-        bg.addColorStop(0, '#1c5734');
-        bg.addColorStop(0.6, i % 2 ? '#34894c' : '#2c7c44');
-        bg.addColorStop(1, '#6dc06c');
+        bg.addColorStop(0, '#355c22');
+        bg.addColorStop(0.55, i % 2 ? '#86c243' : '#6faf38');
+        bg.addColorStop(1, '#dff07a');
         ctx.fillStyle = bg;
         ctx.beginPath();
         ctx.moveTo(bx - 2.5, py + TS); ctx.quadraticCurveTo(tip - 1, py + TS - h * 0.55, tip, py + TS - h);
         ctx.quadraticCurveTo(tip + 1.5, py + TS - h * 0.5, bx + 2.5, py + TS); ctx.fill();
       }
-      rect(ctx, px, py + TS - 3, TS, 3, 'rgba(8,32,18,0.28)');
+      rect(ctx, px, py + TS - 3, TS, 3, 'rgba(30,44,12,0.28)');
       break;
     }
     case '~': {

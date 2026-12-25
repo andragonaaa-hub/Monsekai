@@ -215,6 +215,7 @@ select:focus { border-color: var(--cyan); }
   border: 1px solid rgba(255,255,255,.22); border-radius: 12px; box-shadow: 0 6px 22px rgba(0,0,0,.32);
   pointer-events: none;
 }
+[data-renderer="webgl2"] .ow-hud::after { content: "⚡ GPU · WebGL2 Atlas"; display: block; margin-top: 4px; font-size: 9px; letter-spacing: .04em; color: #8ef0ff; text-shadow: 0 1px 3px #000; opacity: .85; }
 .ow-hud-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
 .ow-hud-row b { font-size: 12px; color: #fff; text-shadow: 0 1px 3px #000; }
 .ow-hud-row.small { font-size: 10px; color: #cfe3f5; margin-top: 4px; line-height: 1.35; }
@@ -329,7 +330,10 @@ body:not(.playing) .ow-wrap { height: min(76vh, 680px); border: 2px solid var(--
 /* Battle */
 .battle-overlay { position: fixed; inset: 0; z-index: 45; background: #0b1624; display: flex; flex-direction: column; }
 .battle-overlay[hidden] { display: none; }
-.battle-top { display: flex; justify-content: space-between; gap: 8px; padding: calc(10px + env(safe-area-inset-top)) 12px 6px; }
+.battle-top { display: flex; justify-content: space-between; gap: 8px; padding: calc(10px + env(safe-area-inset-top)) 12px 6px; align-items: flex-start; }
+.battle-top-right { display: flex; flex-direction: column; align-items: flex-end; gap: 6px; flex: 1; min-width: 0; }
+.battle-top-right #battle-ally-bar { width: 100%; }
+.battle-save-btn { font-size: 11px; padding: 7px 10px; white-space: nowrap; }
 .hp-card { flex: 1; background: rgba(14,22,38,.9); border: 2px solid var(--line); border-radius: 8px; padding: 7px 9px; }
 .hp-top { display: flex; justify-content: space-between; font-size: 12px; }
 .hp-top span { color: var(--accent); }
@@ -346,6 +350,7 @@ body:not(.playing) .ow-wrap { height: min(76vh, 680px); border: 2px solid var(--
 .battle-btn:hover { border-color: var(--cyan); }
 .battle-btn small { display: block; color: var(--muted); font-size: 10px; }
 .battle-btn:disabled { opacity: .45; cursor: default; }
+.battle-btn.battle-back { border-color: var(--accent); color: var(--accent); font-weight: 800; background: #1a2438; }
 
 /* Save slots & Item katalog */
 .save-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); gap: 8px; }
